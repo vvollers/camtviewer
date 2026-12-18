@@ -6,12 +6,12 @@ Operating contract for AI coding agents and human contributors working in this r
 
 A privacy-first, client-only **Vue 3 + TypeScript** web application for inspecting, searching, reconciling, and analyzing ISO 20022 **CAMT.053** (`camt.053.001.xx`) bank statement XML files.
 
-- **Privacy invariant:** All XML parsing and data processing runs **100% locally in the browser** (with Web Workers for large files). Never send bank statement data, IBANs, balances, or transaction details to any external server, telemetry endpoint, or third-party service.
+- **Privacy invariant:** All XML parsing and data processing runs **100% locally in the browser** (native `DOMParser` + `XMLSerializer`, memory-only by default, with explicit opt-in IndexedDB persistence and atomic wipe; see ADR-0004). Never send bank statement data, IBANs, balances, or transaction details to any external server, telemetry endpoint, or third-party service.
 - **Data hygiene invariant:** **Never** commit real bank statements or PII to git, fixtures, or `agentdocs/`. Local manual test files belong in `local-samples/` (gitignored). Automated tests use synthetic, anonymized XML fixtures in `tests/fixtures/camt053/`.
 
 ## 2. Tech Stack
 
-- **App:** Vue 3 (`<script setup lang="ts">`), TypeScript (strict), Vite, Pinia, `@vueuse/core`, `@tanstack/vue-virtual`
+- **App:** Vue 3 (`<script setup lang="ts">`), TypeScript (strict), Vite, Pinia, `@vueuse/core`, **AG Grid Enterprise** (`ag-grid-vue3` + `ag-grid-enterprise`) & **AG Charts Enterprise** (`ag-charts-enterprise`) (see ADR-0003)
 - **Styling & Design:** Tailwind CSS v4 (`@tailwindcss/vite`), semantic tokens in `src/assets/main.css`, design contract in `DESIGN.md`, icons via `@lucide/vue`, class merging via `src/utils/cn.ts`, source-owned primitives in `src/components/ui/`
 - **Package Manager:** `pnpm` (do not mix `npm` or `bun` lockfiles)
 - **Quality & DX:** `vue-tsc`, ESLint (flat config + Vue + TS), Prettier, `vite-plugin-vue-devtools`, Context7 MCP (`.mcp.json`)
@@ -80,14 +80,14 @@ Read the relevant skill before designing or editing code in its area:
 
 1. **Strict layer direction:**
    `domain/camt053` -> `utils` -> `workers` -> `stores` -> `composables` -> `components/ui` -> `features` -> `App.vue`
-   - `src/domain/` MUST have **zero** imports from `vue`, `pinia`, or UI layers.
+   - `src/domain/` MUST have **zero** imports from `vue`, `pinia`, `ag-grid*`, `ag-charts*`, or UI layers.
    - `src/components/ui/` MUST remain domain-agnostic (no CAMT.053 types).
 2. **Exact money arithmetic:** Never use IEEE-754 floating-point `number` math for currency totals, diffs, or reconciliation. Store exact decimal strings and/or scaled `bigint` minor units paired with ISO 4217 currency code.
 3. **CAMT.053 correctness:**
    - Detect schema version dynamically from XML namespace (`camt.053.001.02` through `camt.053.001.10`); never hardcode a single version.
    - Derive sign from `CdtDbtInd` (`CRDT`/`DBIT`) and account for `RvslInd`; never trust raw sign characters alone.
    - Only `BOOK` entries contribute to booked balance reconciliation (`OPBD`/`PRCD` + net booked entries = `CLBD`); surface mismatches explicitly as warnings.
-4. **Reactivity & large-file performance:** Never wrap large parsed statement arrays (10k+ entries) in deep Vue `reactive()` proxies. Store parsed immutable statements in `shallowRef` (or `Object.freeze` + `shallowRef`) and parse files off-thread in a Web Worker.
+4. **Reactivity & large-file performance:** Never wrap large parsed statement arrays (10k+ entries) in deep Vue `reactive()` proxies. Store parsed immutable statements in `shallowRef` (or `Object.freeze` + `shallowRef`), parse via native `DOMParser` yielding between files (ADR-0004), and let AG Grid Enterprise virtualize ledger rows.
 5. **XSS safety:** Bank XML fields (`Ustrd`, `Nm`, `AddtlNtryInf`, etc.) are untrusted external input. Always render via Vue text interpolation (`{{ ... }}`), never `v-html` or raw DOM injection.
 6. **No unrequested dependencies:** Keep runtime dependencies lean. Adding any major library (table engine, chart lib, router, XML parser) requires explicit user agreement and an ADR in `agentdocs/adr/`.
 

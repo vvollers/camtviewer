@@ -188,12 +188,18 @@ importers:
       '@lucide/vue':
         specifier: ^1.94.0
         version: 1.94.0(vue@3.5.47(typescript@6.0.3))
-      '@tanstack/vue-virtual':
-        specifier: ^3.14.3
-        version: 3.14.3(vue@3.5.47(typescript@6.0.3))
       '@vueuse/core':
         specifier: ^15.1.0
         version: 15.1.0(vue@3.5.47(typescript@6.0.3))
+      ag-charts-enterprise:
+        specifier: ^15.0.0
+        version: 15.0.0
+      ag-grid-enterprise:
+        specifier: ^37.0.0
+        version: 37.0.0
+      ag-grid-vue3:
+        specifier: ^37.0.0
+        version: 37.0.0(vue@3.5.47(typescript@6.0.3))
       clsx:
         specifier: ^2.1.1
         version: 2.1.1
@@ -748,14 +754,6 @@ packages:
     peerDependencies:
       vite: ^5.2.0 || ^6 || ^7 || ^8
 
-  '@tanstack/virtual-core@3.22.1':
-    resolution: {integrity: sha512-2J0eSn/KcSCY9uhKQ9FjCKX3itD2U3rHDbI1cJt6c+0VmQI8Al1urfRsUsRlSS7KuFB4iKNdxg870nazEGUW8A==}
-
-  '@tanstack/vue-virtual@3.14.3':
-    resolution: {integrity: sha512-uZIXKU/LmfX6iZhpT0GCv5RRNzQo5ZcRNkEngGeJv+aGsdvRc6gfJs+p2Mrio9UbBiMLSNQX2qYpCC7xlB8LHQ==}
-    peerDependencies:
-      vue: ^2.7.0 || ^3.0.0
-
   '@types/chai@5.2.3':
     resolution: {integrity: sha512-Mw558oeA9fFbv65/y4mHtXDs9bPnFMZAL/jxdPFUpOHHIXX91mcgEHbS5Lahr+pwZFR8A7GQleRWeI6cGFC2UA==}
 
@@ -1017,6 +1015,35 @@ packages:
     resolution: {integrity: sha512-UlXz1bm+5jr58+6wbIbp2doUeFW8j+aQzLQjdP5o3jymYJ4GzQcYgqEKrMXG+4GSaQ3UB6pF6TmtxQwLmLq6gA==}
     engines: {node: '>=0.4.0'}
     hasBin: true
+
+  ag-charts-community@15.0.0:
+    resolution: {integrity: sha512-KQ4hco+mYP+lRjbgADx7PxEJ9sIgWTI5TB1+BZOYAPOkc/TNQFRELw9DUZumBzJoWv037LX1H76DYONlnNswFw==}
+
+  ag-charts-core@15.0.0:
+    resolution: {integrity: sha512-v8KCcM+GUatzRaMXhmFXwJ3X7lLJc9ZYNV8igl2tRaM0vHVSEFNUNPKSYQv3tu03OLxg4mKUS/YJYjoOpHj5QQ==}
+
+  ag-charts-enterprise@15.0.0:
+    resolution: {integrity: sha512-EFR0KgZ9gl/laQ9fiyu7GxwIksVpMcxnRasz0CdwnVDGh+2cxnomaafpcD3j0DA+NoNcDBza1q91YTPBWE+W3Q==}
+
+  ag-charts-locale@15.0.0:
+    resolution: {integrity: sha512-t0vTn0c/BpzkWmF6Eww3bH+yGiDl4u7aJIZiFa52d5A+6kEZ4VZ3fT+4udI6lYfLylW9L9Yn7OezsQ9zI7lFng==}
+
+  ag-charts-types@15.0.0:
+    resolution: {integrity: sha512-L4f3T+Lh4ae8fTMN6eHkwxd4UYb4M1STNSZuBXpbMBJc0qVLTx23nUlvjbJ7aoFtkLoHlV0WnEgizfLJP4m/PQ==}
+
+  ag-grid-community@37.0.0:
+    resolution: {integrity: sha512-SE0FIZf7ThOEpxWdPjvf4extYWeMpCL9h/4r+m8On83SAzAeOo6Qss3AUNAYwQ+d4H1bsC5RNEaGwlTsm00KHg==}
+
+  ag-grid-enterprise@37.0.0:
+    resolution: {integrity: sha512-CR32PptDn1y/Oaocb4OHSHpUWgwVz/bR6varVyqqhpKs31rweF7yBZcyrmV+CcKK8F5nuQsE6QdpoHbogTsbzA==}
+
+  ag-grid-vue3@37.0.0:
+    resolution: {integrity: sha512-Ull+c6kGjpl8+I/6goD2T9JM9ivDgX8gPbRQS9O1/MsMMDwcTnGI2gqR9ad3+di+DTvZ6YKbJ6DHjQHWoF8DBg==}
+    peerDependencies:
+      vue: ^3.5.43
+
+  ag-stack@37.0.0:
+    resolution: {integrity: sha512-/EI0CPsmFKY/9LbvHWR/jdqXeeXjht9aLQ6xTeI11JCp8l8JYu4eHSAT+fPo/DbT3+wiwN7hyjzgDUZemo7eqQ==}
 
   ajv@6.15.0:
     resolution: {integrity: sha512-fgFx7Hfoq60ytK2c7DhnF8jIvzYgOMxfugjLOSMHjLIPgenqa7S7oaagATUq99mV6IYvN2tRmC0wnTYX6iPbMw==}
@@ -2531,13 +2558,6 @@ snapshots:
       tailwindcss: 4.3.5
       vite: 8.4.4(@types/node@26.6.12)(jiti@2.7.0)
 
-  '@tanstack/virtual-core@3.22.1': {}
-
-  '@tanstack/vue-virtual@3.14.3(vue@3.5.47(typescript@6.0.3))':
-    dependencies:
-      '@tanstack/virtual-core': 3.22.1
-      vue: 3.5.47(typescript@6.0.3)
-
   '@types/chai@5.2.3':
     dependencies:
       '@types/deep-eql': 4.0.2
@@ -2878,6 +2898,45 @@ snapshots:
       acorn: 8.19.2
 
   acorn@8.19.2: {}
+
+  ag-charts-community@15.0.0:
+    dependencies:
+      ag-charts-core: 15.0.0
+      ag-charts-locale: 15.0.0
+      ag-charts-types: 15.0.0
+
+  ag-charts-core@15.0.0:
+    dependencies:
+      ag-charts-types: 15.0.0
+
+  ag-charts-enterprise@15.0.0:
+    dependencies:
+      ag-charts-community: 15.0.0
+      ag-charts-core: 15.0.0
+
+  ag-charts-locale@15.0.0: {}
+
+  ag-charts-types@15.0.0: {}
+
+  ag-grid-community@37.0.0:
+    dependencies:
+      ag-charts-types: 15.0.0
+      ag-stack: 37.0.0
+
+  ag-grid-enterprise@37.0.0:
+    dependencies:
+      ag-grid-community: 37.0.0
+      ag-stack: 37.0.0
+    optionalDependencies:
+      ag-charts-community: 15.0.0
+      ag-charts-enterprise: 15.0.0
+
+  ag-grid-vue3@37.0.0(vue@3.5.47(typescript@6.0.3)):
+    dependencies:
+      ag-grid-community: 37.0.0
+      vue: 3.5.47(typescript@6.0.3)
+
+  ag-stack@37.0.0: {}
 
   ajv@6.15.0:
     dependencies:
