@@ -1,0 +1,9 @@
+* text=auto eol=lf
+*.xml text eol=lf
+*.xsd text eol=lf
+*.vue text eol=lf
+*.ts text eol=lf
+*.json text eol=lf
+*.md text eol=lf
+*.cmd text eol=crlf
+*.bat text eol=crlf

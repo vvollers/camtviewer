@@ -1,0 +1,119 @@
+@import 'tailwindcss';
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --surface-canvas: #f6f8fa;
+  --surface-base: #ffffff;
+  --surface-subtle: #f1f5f9;
+  --surface-hover: #eff6ff;
+  --border-base: #e2e6ec;
+  --border-strong: #cbd5e1;
+
+  --ink-primary: #0f172a;
+  --ink-secondary: #334155;
+  --ink-muted: #475569;
+
+  --accent-base: #1d4ed8;
+  --accent-hover: #1e40af;
+  --accent-soft: #eff6ff;
+
+  --credit-fg: #047857;
+  --credit-bg: #ecfdf5;
+  --credit-border: #a7f3d0;
+
+  --warning-fg: #b45309;
+  --warning-bg: #fffbeb;
+  --warning-border: #fde68a;
+
+  --danger-fg: #b91c1c;
+  --danger-bg: #fef2f2;
+  --danger-border: #fecaca;
+}
+
+.dark {
+  --surface-canvas: #090d14;
+  --surface-base: #0f1520;
+  --surface-subtle: #131b2a;
+  --surface-hover: #162338;
+  --border-base: #1e293b;
+  --border-strong: #2d3b52;
+
+  --ink-primary: #f1f5f9;
+  --ink-secondary: #cbd5e1;
+  --ink-muted: #94a3b8;
+
+  --accent-base: #38bdf8;
+  --accent-hover: #7dd3fc;
+  --accent-soft: #0c2540;
+
+  --credit-fg: #34d399;
+  --credit-bg: #064e3b;
+  --credit-border: #065f46;
+
+  --warning-fg: #fbbf24;
+  --warning-bg: #451a03;
+  --warning-border: #78350f;
+
+  --danger-fg: #f87171;
+  --danger-bg: #450a0a;
+  --danger-border: #7f1d1d;
+}
+
+@theme inline {
+  --font-sans: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', monospace;
+
+  --color-canvas: var(--surface-canvas);
+  --color-surface: var(--surface-base);
+  --color-surface-subtle: var(--surface-subtle);
+  --color-surface-hover: var(--surface-hover);
+  --color-border: var(--border-base);
+  --color-border-strong: var(--border-strong);
+
+  --color-ink: var(--ink-primary);
+  --color-ink-secondary: var(--ink-secondary);
+  --color-ink-muted: var(--ink-muted);
+
+  --color-accent: var(--accent-base);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-soft: var(--accent-soft);
+
+  --color-credit: var(--credit-fg);
+  --color-credit-soft: var(--credit-bg);
+  --color-credit-border: var(--credit-border);
+
+  --color-warning: var(--warning-fg);
+  --color-warning-soft: var(--warning-bg);
+  --color-warning-border: var(--warning-border);
+
+  --color-danger: var(--danger-fg);
+  --color-danger-soft: var(--danger-bg);
+  --color-danger-border: var(--danger-border);
+}
+
+@layer base {
+  html {
+    color-scheme: light;
+  }
+
+  html.dark {
+    color-scheme: dark;
+  }
+
+  body {
+    background-color: var(--surface-canvas);
+    color: var(--ink-primary);
+    font-family: var(--font-sans);
+  }
+
+  ::selection {
+    background-color: var(--accent-soft);
+    color: var(--ink-primary);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--accent-base);
+    outline-offset: 2px;
+  }
+}
