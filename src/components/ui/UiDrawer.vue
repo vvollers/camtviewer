@@ -5,7 +5,7 @@ import { cn } from '@/utils/cn';
 const props = withDefaults(
   defineProps<{
     open: boolean;
-    ariaLabel: string;
+    label: string;
     class?: string;
   }>(),
   {
@@ -53,7 +53,7 @@ onBeforeUnmount(() => {
       <aside
         role="dialog"
         aria-modal="true"
-        :aria-label="ariaLabel"
+        :aria-label="label"
         :class="
           cn(
             'relative z-10 flex h-full w-full max-w-[380px] flex-col border-l border-border-strong bg-surface shadow-xl',

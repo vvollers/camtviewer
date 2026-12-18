@@ -2,6 +2,7 @@
 import { X } from '@lucide/vue';
 import type {
   AutoGroupColumnDef,
+  CellKeyDownEvent,
   ChartRef,
   ColDef,
   DefaultMenuItem,
@@ -292,6 +293,13 @@ function onRowClicked(event: RowClickedEvent<LedgerRow>): void {
     return;
   }
   emit('selectEntry', event.data.id);
+}
+
+function onCellKeyDown(event: CellKeyDownEvent<LedgerRow>): void {
+  const keyEvent = event.event as KeyboardEvent | undefined;
+  if (keyEvent?.key === 'Enter' && event.data && !event.node.group && !event.node.rowPinned) {
+    emit('selectEntry', event.data.id);
+  }
 }
 
 function onFindChanged(event: FindChangedEvent): void {
@@ -632,6 +640,7 @@ onBeforeUnmount(() => {
         @grid-ready="onGridReady"
         @filter-changed="onFilterChanged"
         @row-clicked="onRowClicked"
+        @cell-key-down="onCellKeyDown"
         @find-changed="onFindChanged"
       />
     </div>
