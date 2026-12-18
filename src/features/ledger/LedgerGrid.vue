@@ -125,7 +125,7 @@ const aggFuncs: IAggFuncs<LedgerRow> = {
   exactSum: exactSumAggFunc,
 };
 
-const sideBar: SideBarDef = {
+const sideBar = computed<SideBarDef>(() => ({
   toolPanels: [
     {
       id: 'columns',
@@ -134,16 +134,20 @@ const sideBar: SideBarDef = {
       iconKey: 'columns',
       toolPanel: 'agColumnsToolPanel',
     },
-    {
-      id: 'filters',
-      labelDefault: 'Filters',
-      labelKey: 'filters',
-      iconKey: 'filter',
-      toolPanel: 'agFiltersToolPanel',
-    },
+    ...(!advancedFilterEnabled.value
+      ? [
+          {
+            id: 'filters',
+            labelDefault: 'Filters',
+            labelKey: 'filters',
+            iconKey: 'filter',
+            toolPanel: 'agFiltersToolPanel',
+          },
+        ]
+      : []),
   ],
   defaultToolPanel: undefined,
-};
+}));
 
 const statusBar: { statusPanels: StatusPanelDef[] } = {
   statusPanels: [
@@ -203,7 +207,8 @@ const detailCellRendererParams = {
         headerName: 'Amount',
         width: 135,
         type: 'rightAligned',
-        cellClass: 'font-mono font-semibold tabular-nums',
+        headerClass: 'ag-right-aligned-header',
+        cellClass: 'font-mono font-semibold tabular-nums justify-end text-right',
         valueFormatter: (p) => {
           if (props.privacyMode) return '••••,••';
           return p.data
@@ -330,11 +335,13 @@ function handleGroupPreset(preset: GroupPresetId): void {
   };
 
   api.setRowGroupColumns(groupMap[preset]);
-  if (preset !== 'flat') {
-    nextTick(() => {
+  nextTick(() => {
+    if (preset !== 'flat') {
       api.expandAll();
-    });
-  }
+    } else {
+      api.collapseAll();
+    }
+  });
 }
 
 function handleClearAllFilters(): void {
@@ -508,6 +515,9 @@ watch(
     }
     gridApi.value?.refreshCells({ force: true });
     gridApi.value?.redrawRows();
+    const statusComp = gridApi.value?.getStatusPanel('exactSummary') as
+      { refresh?: () => void } | undefined;
+    statusComp?.refresh?.();
   },
 );
 
@@ -659,5 +669,9 @@ onBeforeUnmount(() => {
 
 .camt-ledger-host :deep(.ag-status-bar-left) {
   width: 100%;
+}
+
+.camt-ledger-host :deep(.ag-details-row) {
+  padding: 10px 18px;
 }
 </style>

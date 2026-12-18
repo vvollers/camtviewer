@@ -108,10 +108,10 @@ function chooseStatement(opt: StatementOption): void {
           type="button"
           :aria-expanded="dropdownOpen"
           aria-haspopup="listbox"
-          aria-label="Switch active bank statement"
           class="flex h-8 max-w-[440px] items-center gap-2 rounded-md border border-border-strong bg-surface-subtle/60 px-2.5 text-left text-xs transition-colors hover:bg-surface-subtle cursor-pointer"
           @click="dropdownOpen = !dropdownOpen"
         >
+          <span class="sr-only">Switch statement: </span>
           <span class="truncate font-semibold text-ink">
             {{ statementAccountLabel(activeOption) }}
           </span>

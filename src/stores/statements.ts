@@ -317,15 +317,16 @@ export const useStatementsStore = defineStore('statements', () => {
   }
 
   async function setPersistLocally(enabled: boolean): Promise<void> {
-    persistLocally.value = enabled;
-    writePersistOptInFlag(enabled);
-
     if (enabled) {
       if (files.value.length > 0) {
         await activeStorage.saveMany(files.value.map(toStoredRecord));
       }
+      writePersistOptInFlag(true);
+      persistLocally.value = true;
     } else {
       await activeStorage.clear();
+      writePersistOptInFlag(false);
+      persistLocally.value = false;
     }
   }
 

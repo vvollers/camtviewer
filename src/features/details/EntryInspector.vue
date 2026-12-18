@@ -325,34 +325,35 @@ const isoRefsList = computed(() => {
               >
                 <div
                   v-if="entry.structuredRef"
-                  class="grid grid-cols-[64px_1fr_auto] items-center gap-2"
+                  class="grid grid-cols-[64px_1fr] items-center gap-2"
                 >
                   <dt class="font-mono text-[11px] font-semibold text-accent">RF REF</dt>
-                  <dd class="truncate font-mono text-[11px] text-ink">
-                    {{ displayText(entry.structuredRef) }}
+                  <dd
+                    class="flex min-w-0 items-center justify-between gap-1 font-mono text-[11px] text-ink"
+                  >
+                    <span class="truncate">{{ displayText(entry.structuredRef) }}</span>
+                    <UiCopyButton
+                      v-if="!privacyMode"
+                      :value="entry.structuredRef"
+                      label="Copy structured creditor reference"
+                      class="size-5"
+                    />
                   </dd>
-                  <UiCopyButton
-                    v-if="!privacyMode"
-                    :value="entry.structuredRef"
-                    label="Copy structured creditor reference"
-                    class="size-5"
-                  />
                 </div>
 
-                <div
-                  v-if="entry.endToEndId"
-                  class="grid grid-cols-[64px_1fr_auto] items-center gap-2"
-                >
+                <div v-if="entry.endToEndId" class="grid grid-cols-[64px_1fr] items-center gap-2">
                   <dt class="font-mono text-[11px] font-semibold text-accent">EREF</dt>
-                  <dd class="truncate font-mono text-[11px] text-ink">
-                    {{ displayText(entry.endToEndId) }}
+                  <dd
+                    class="flex min-w-0 items-center justify-between gap-1 font-mono text-[11px] text-ink"
+                  >
+                    <span class="truncate">{{ displayText(entry.endToEndId) }}</span>
+                    <UiCopyButton
+                      v-if="!privacyMode"
+                      :value="entry.endToEndId"
+                      label="Copy End-to-End ID"
+                      class="size-5"
+                    />
                   </dd>
-                  <UiCopyButton
-                    v-if="!privacyMode"
-                    :value="entry.endToEndId"
-                    label="Copy End-to-End ID"
-                    class="size-5"
-                  />
                 </div>
 
                 <div
@@ -493,24 +494,24 @@ const isoRefsList = computed(() => {
             No ISO 20022 transaction references present on this entry.
           </p>
           <dl v-else class="divide-y divide-border">
-            <div
-              v-for="row in isoRefsList"
-              :key="row.label"
-              class="flex items-start justify-between gap-2 py-2.5 first:pt-0"
-            >
-              <div class="min-w-0">
-                <dt class="text-[11px] font-medium text-ink-muted">{{ row.label }}</dt>
-                <dd class="mt-0.5 break-all font-mono text-xs font-medium text-ink">
-                  {{ displayText(row.value) }}
-                </dd>
-                <div v-if="row.note" class="mt-0.5 text-[11px] text-ink-muted">{{ row.note }}</div>
-              </div>
-              <UiCopyButton
-                v-if="!privacyMode"
-                :value="row.value"
-                :label="`Copy ${row.label}`"
-                class="mt-1 size-6"
-              />
+            <div v-for="row in isoRefsList" :key="row.label" class="py-2.5 first:pt-0">
+              <dt class="text-[11px] font-medium text-ink-muted">{{ row.label }}</dt>
+              <dd class="mt-0.5 flex items-start justify-between gap-2">
+                <div class="min-w-0">
+                  <div class="break-all font-mono text-xs font-medium text-ink">
+                    {{ displayText(row.value) }}
+                  </div>
+                  <div v-if="row.note" class="mt-0.5 text-[11px] text-ink-muted">
+                    {{ row.note }}
+                  </div>
+                </div>
+                <UiCopyButton
+                  v-if="!privacyMode"
+                  :value="row.value"
+                  :label="`Copy ${row.label}`"
+                  class="size-6"
+                />
+              </dd>
             </div>
           </dl>
         </div>

@@ -120,7 +120,7 @@ defineExpose({ focusQuickFilter, focusFindInput });
             type="search"
             aria-label="Quick filter transactions across visible and hidden ISO fields"
             placeholder="Search counterparty, IBAN, ref…"
-            class="h-8 w-56 rounded-md border border-border-strong bg-surface pr-8 pl-8 text-xs text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none sm:w-64"
+            class="h-8 w-44 rounded-md border border-border-strong bg-surface pr-7 pl-7 text-xs text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none xl:w-52"
             @input="emit('update:quickFilter', ($event.target as HTMLInputElement).value)"
           />
           <button

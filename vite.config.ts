@@ -20,4 +20,27 @@ export default defineConfig(({ mode }) => ({
   worker: {
     format: 'es',
   },
+  build: {
+    chunkSizeWarningLimit: 1800,
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (id.includes('ag-charts-enterprise') || id.includes('ag-charts-community')) {
+            return 'vendor-ag-charts';
+          }
+          if (
+            id.includes('ag-grid-enterprise') ||
+            id.includes('ag-grid-community') ||
+            id.includes('ag-grid-vue3')
+          ) {
+            return 'vendor-ag-grid';
+          }
+          if (id.includes('node_modules')) {
+            return 'vendor-vue';
+          }
+          return undefined;
+        },
+      },
+    },
+  },
 }));

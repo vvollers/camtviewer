@@ -12,6 +12,7 @@ const props = defineProps<{
 const displayedRows = ref(0);
 const bookedCount = ref(0);
 const pendingCount = ref(0);
+const privacyRedacted = ref(false);
 const rangeSummary = ref<RangeExactSummary>({
   cellCount: 0,
   monetaryCount: 0,
@@ -22,13 +23,20 @@ const rangeSummary = ref<RangeExactSummary>({
 function refresh(): void {
   const api = props.params.api;
   const ctx = props.params.context as LedgerGridContext | undefined;
-  displayedRows.value = api.getDisplayedRowCount();
+  let leafCount = 0;
+  api.forEachNodeAfterFilter((node) => {
+    if (!node.group && node.data) {
+      leafCount += 1;
+    }
+  });
+  displayedRows.value = leafCount;
   bookedCount.value = ctx?.bookedCount ?? 0;
   pendingCount.value = ctx?.pendingCount ?? 0;
+  privacyRedacted.value = Boolean(ctx?.privacyMode);
   rangeSummary.value = sumSelectedRangesExact(api);
 }
 
-const isPrivacy = () => Boolean((props.params.context as LedgerGridContext)?.privacyMode);
+defineExpose({ refresh });
 
 onMounted(() => {
   refresh();
@@ -50,7 +58,7 @@ onBeforeUnmount(() => {
 function formattedRangeSum(): string {
   const s = rangeSummary.value;
   if (!s.sum) return '';
-  if (isPrivacy()) return `••••,•• ${s.sum.currency}`;
+  if (privacyRedacted.value) return `••••,•• ${s.sum.currency}`;
   return formatMoneyEu(s.sum, { showSign: 'always', showCurrency: true });
 }
 </script>

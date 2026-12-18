@@ -1,7 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
 
-test('loads the starter shell without console, page, or WCAG AA accessibility violations', async ({
+test('loads the app shell without console, page, or WCAG AA accessibility violations', async ({
   page,
 }) => {
   const errors: string[] = [];
@@ -14,8 +14,10 @@ test('loads the starter shell without console, page, or WCAG AA accessibility vi
 
   await page.goto('/');
 
-  await expect(page.getByRole('heading', { name: 'CAMT.053 Statement Viewer' })).toBeVisible();
-  await expect(page.getByText('Local-only · No upload')).toBeVisible();
+  await expect(
+    page.getByRole('heading', { name: 'Inspect ISO 20022 CAMT.053 Statements' }),
+  ).toBeVisible();
+  await expect(page.getByText('Local-only · Memory')).toBeVisible();
   expect(errors).toEqual([]);
 
   const a11yResults = await new AxeBuilder({ page })
