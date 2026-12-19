@@ -29,6 +29,10 @@
   --danger-fg: #b91c1c;
   --danger-bg: #fef2f2;
   --danger-border: #fecaca;
+
+  --row-pdf-bg: #e6f7f2;
+  --row-pdf-bg-hover: #d4f0e8;
+  --row-pdf-accent: #0f766e;
 }
 
 .dark {
@@ -58,6 +62,10 @@
   --danger-fg: #f87171;
   --danger-bg: #450a0a;
   --danger-border: #7f1d1d;
+
+  --row-pdf-bg: rgba(20, 184, 166, 0.14);
+  --row-pdf-bg-hover: rgba(20, 184, 166, 0.22);
+  --row-pdf-accent: #2dd4bf;
 }
 
 @theme inline {

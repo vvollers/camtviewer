@@ -137,9 +137,37 @@ describe('useTagsStore', () => {
         fp_a: ['ok', 'dangling', 'ok'],
         fp_empty: ['dangling'],
       },
+      pdfLinks: {
+        fp_a: 'https://example.com/invoice.pdf',
+        fp_xss: 'javascript:alert(1)',
+      },
     });
     expect(Object.keys(clean.tags)).toEqual(['ok']);
     expect(clean.assignments).toEqual({ fp_a: ['ok'] });
+    expect(clean.pdfLinks).toEqual({ fp_a: 'https://example.com/invoice.pdf' });
+  });
+
+  it('sets, persists, updates, removes, and undoes external PDF links per record', () => {
+    const store = useTagsStore();
+    const sampleUrl =
+      'https://www.mijnvveportaal.nl/docs/Park%20070%20A9/Facturen/2025/BOUW%20INTRESD.pdf';
+
+    expect(store.setPdfLink('fp_1', 'javascript:alert(1)')).toEqual({
+      ok: false,
+      error: 'Enter a valid http:// or https:// URL.',
+    });
+    expect(store.hasPdfLink('fp_1')).toBe(false);
+
+    expect(store.setPdfLink('fp_1', sampleUrl)).toEqual({ ok: true, url: sampleUrl });
+    expect(store.hasPdfLink('fp_1')).toBe(true);
+    expect(store.getPdfLink('fp_1')).toBe(sampleUrl);
+
+    expect(store.removePdfLink('fp_1')).toBe(true);
+    expect(store.hasPdfLink('fp_1')).toBe(false);
+
+    // Undo restores the removed link
+    expect(store.undo()).toBe(true);
+    expect(store.getPdfLink('fp_1')).toBe(sampleUrl);
   });
 
   it('merges embedded XML tags non-destructively with case-insensitive deduplication, index fallback, and Undo', () => {
@@ -173,7 +201,7 @@ describe('useTagsStore', () => {
     });
 
     const summary = store.importEmbeddedTags(docWithBundle);
-    expect(summary).toEqual({ tagsCreated: 1, recordsUpdated: 2 });
+    expect(summary).toEqual({ tagsCreated: 1, recordsUpdated: 2, pdfLinksImported: 0 });
     expect(store.tagList.map((t) => t.name)).toEqual(['Reviewed', 'VAT']);
     expect(store.getEntryTagNames(entry0.fingerprint)).toEqual(['Reviewed', 'VAT']);
     expect(store.getEntryTagNames(entry1.fingerprint)).toEqual(['Reviewed', 'VAT']);
@@ -183,5 +211,40 @@ describe('useTagsStore', () => {
     expect(store.tagList.map((t) => t.name)).toEqual(['VAT']);
     expect(store.getEntryTagNames(entry0.fingerprint)).toEqual(['VAT']);
     expect(store.getEntryTagNames(entry1.fingerprint)).toEqual([]);
+  });
+
+  it('imports embedded XML PDF links (including on untagged records) and supports Undo', () => {
+    const store = useTagsStore();
+    const doc = parseCamt053Xml(sampleMultiYearXml, 'with-pdf.xml');
+    const entry0 = doc.statements[0]!.entries[0]!;
+    const testUrl =
+      'https://www.mijnvveportaal.nl/docs/Park%20070%20A9/Facturen/2025/BOUW%20INTRESD.pdf';
+
+    const docWithPdf = Object.freeze({
+      ...doc,
+      embeddedTags: Object.freeze({
+        version: 1 as const,
+        tags: Object.freeze([]),
+        assignments: Object.freeze([
+          {
+            fingerprint: entry0.fingerprint,
+            stmtIndex: 0,
+            ntryIndex: 0,
+            tagIds: Object.freeze([]),
+            pdfUrl: testUrl,
+          },
+        ]),
+      }),
+    });
+
+    expect(store.importEmbeddedTags(docWithPdf)).toEqual({
+      tagsCreated: 0,
+      recordsUpdated: 0,
+      pdfLinksImported: 1,
+    });
+    expect(store.getPdfLink(entry0.fingerprint)).toBe(testUrl);
+
+    expect(store.undo()).toBe(true);
+    expect(store.getPdfLink(entry0.fingerprint)).toBeUndefined();
   });
 });

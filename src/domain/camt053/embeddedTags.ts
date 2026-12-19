@@ -9,6 +9,46 @@ import type {
 export const CAMT_VIEWER_TAGS_NS = 'urn:camtviewer:tags:v1';
 export const CAMT_VIEWER_TAGS_PLC = '/Document/BkToCstmrStmt';
 const MAX_TAG_NAME_LENGTH = 40;
+const MAX_PDF_URL_LENGTH = 2048;
+
+/**
+ * Validates and normalizes an external PDF URL.
+ * Allows only `http:` and `https:` URLs to prevent `javascript:` / `data:` / `file:` injection.
+ */
+export function sanitizeExternalPdfUrl(raw: unknown): string | undefined {
+  if (typeof raw !== 'string') return undefined;
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.length > MAX_PDF_URL_LENGTH) return undefined;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+      return undefined;
+    }
+    if (!parsed.hostname) return undefined;
+    return parsed.href;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Extracts a readable decoded file name (or host) from a validated PDF URL. */
+export function extractPdfDisplayName(url: string): string {
+  try {
+    const parsed = new URL(url);
+    const segments = parsed.pathname.split('/').filter(Boolean);
+    const last = segments[segments.length - 1];
+    if (last) {
+      try {
+        return decodeURIComponent(last);
+      } catch {
+        return last;
+      }
+    }
+    return parsed.hostname || url;
+  } catch {
+    return url;
+  }
+}
 
 function firstDirectChild(
   parent: Element | null | undefined,
@@ -98,10 +138,11 @@ export function parseEmbeddedTagsFromBkToCstmrStmt(
           .filter((id) => Boolean(id) && tagMap.has(id)),
       ),
     );
+    const pdfUrl = sanitizeExternalPdfUrl(entryEl.getAttribute('pdfUrl'));
 
     if (
       (fingerprint || (stmtIndex !== undefined && ntryIndex !== undefined)) &&
-      tagIds.length > 0
+      (tagIds.length > 0 || Boolean(pdfUrl))
     ) {
       assignments.push(
         Object.freeze({
@@ -109,6 +150,7 @@ export function parseEmbeddedTagsFromBkToCstmrStmt(
           stmtIndex,
           ntryIndex,
           tagIds: Object.freeze(tagIds),
+          ...(pdfUrl ? { pdfUrl } : {}),
         }),
       );
     }
@@ -131,6 +173,8 @@ export interface ExportTaggedXmlInput {
   readonly tags: readonly EmbeddedTagDef[];
   /** Map from entry fingerprint -> assigned tag IDs. */
   readonly assignmentsByFingerprint: Readonly<Record<string, readonly string[]>>;
+  /** Optional map from entry fingerprint -> external PDF URL (`http://` or `https://`). */
+  readonly pdfLinksByFingerprint?: Readonly<Record<string, string>>;
 }
 
 /**
@@ -171,27 +215,30 @@ export function buildTaggedCamt053Xml(input: ExportTaggedXmlInput): string {
 
   const validTagIds = new Set(input.tags.map((t) => t.id));
 
-  // Collect assignments strictly for entries belonging to this document
+  // Collect assignments and/or PDF links strictly for entries belonging to this document
   const entryAssignments: Array<{
     fingerprint: string;
     stmtIndex: number;
     ntryIndex: number;
     tagIds: readonly string[];
+    pdfUrl?: string;
   }> = [];
 
   input.document.statements.forEach((stmt, stmtIndex) => {
     stmt.entries.forEach((entry, ntryIndex) => {
       const assigned = input.assignmentsByFingerprint[entry.fingerprint];
-      if (!assigned || assigned.length === 0) return;
-      const validAssigned = Array.from(
-        new Set(assigned.filter((id) => validTagIds.has(id))),
-      ).sort();
-      if (validAssigned.length > 0) {
+      const validAssigned =
+        assigned && assigned.length > 0
+          ? Array.from(new Set(assigned.filter((id) => validTagIds.has(id)))).sort()
+          : [];
+      const pdfUrl = sanitizeExternalPdfUrl(input.pdfLinksByFingerprint?.[entry.fingerprint]);
+      if (validAssigned.length > 0 || pdfUrl) {
         entryAssignments.push({
           fingerprint: entry.fingerprint,
           stmtIndex,
           ntryIndex,
           tagIds: validAssigned,
+          pdfUrl,
         });
       }
     });
@@ -226,6 +273,9 @@ export function buildTaggedCamt053Xml(input: ExportTaggedXmlInput): string {
       entryEl.setAttribute('fp', item.fingerprint);
       entryEl.setAttribute('stmt', String(item.stmtIndex));
       entryEl.setAttribute('ntry', String(item.ntryIndex));
+      if (item.pdfUrl) {
+        entryEl.setAttribute('pdfUrl', item.pdfUrl);
+      }
       for (const tagId of item.tagIds) {
         const refEl = createTagEl('TagRef');
         refEl.setAttribute('id', tagId);

@@ -1,6 +1,6 @@
 import { computed, ref, shallowRef } from 'vue';
 import { defineStore } from 'pinia';
-import type { CamtDocument } from '@/domain/camt053';
+import { sanitizeExternalPdfUrl, type CamtDocument } from '@/domain/camt053';
 import {
   TAG_COLORS,
   localStorageTagStorage,
@@ -30,6 +30,7 @@ interface TagUndoEntry {
   readonly label: string;
   readonly prevTags: Record<string, TagDefinition>;
   readonly prevAssignments: Record<string, readonly string[]>;
+  readonly prevPdfLinks: Record<string, string>;
 }
 
 const MAX_UNDO_HISTORY = 10;
@@ -66,8 +67,11 @@ export const useTagsStore = defineStore('tags', () => {
 
   const tagsMap = shallowRef<Record<string, TagDefinition>>(initial.tags);
   const assignments = shallowRef<Record<string, readonly string[]>>(initial.assignments);
+  const pdfLinks = shallowRef<Record<string, string>>(initial.pdfLinks);
   const tagsVersion = ref(0);
   const assignmentsVersion = ref(0);
+  const pdfLinksVersion = ref(0);
+  const lastPdfChangedFingerprints = shallowRef<readonly string[] | null>(null);
   const mutationVersion = ref(0);
   const storageWarning = ref<string | null>(null);
 
@@ -96,6 +100,7 @@ export const useTagsStore = defineStore('tags', () => {
       version: 1,
       tags: tagsMap.value,
       assignments: assignments.value,
+      pdfLinks: pdfLinks.value,
     };
     const ok = activeTagStorage.write(snapshot);
     storageWarning.value = ok
@@ -108,6 +113,7 @@ export const useTagsStore = defineStore('tags', () => {
       label,
       prevTags: { ...tagsMap.value },
       prevAssignments: { ...assignments.value },
+      prevPdfLinks: { ...pdfLinks.value },
     };
     const next = [...undoStack.value, entry];
     undoStack.value = next.length > MAX_UNDO_HISTORY ? next.slice(-MAX_UNDO_HISTORY) : next;
@@ -156,6 +162,57 @@ export const useTagsStore = defineStore('tags', () => {
 
   function getEntryTagIds(fingerprint: string): readonly string[] {
     return assignments.value[fingerprint] ?? EMPTY_STRING_ARRAY;
+  }
+
+  function getPdfLink(fingerprint: string): string | undefined {
+    return pdfLinks.value[fingerprint];
+  }
+
+  function hasPdfLink(fingerprint: string): boolean {
+    return Boolean(pdfLinks.value[fingerprint]);
+  }
+
+  function setPdfLink(
+    fingerprint: string,
+    rawUrl: string,
+  ): { ok: true; url: string } | { ok: false; error: string } {
+    if (!fingerprint) {
+      return { ok: false, error: 'Missing transaction fingerprint.' };
+    }
+    const cleanUrl = sanitizeExternalPdfUrl(rawUrl);
+    if (!cleanUrl) {
+      return { ok: false, error: 'Enter a valid http:// or https:// URL.' };
+    }
+    if (pdfLinks.value[fingerprint] === cleanUrl) {
+      return { ok: true, url: cleanUrl };
+    }
+    const hadExisting = Boolean(pdfLinks.value[fingerprint]);
+    const label = hadExisting ? 'Updated linked PDF URL' : 'Linked external PDF to record';
+    pushUndo(label);
+    pdfLinks.value = {
+      ...pdfLinks.value,
+      [fingerprint]: cleanUrl,
+    };
+    lastPdfChangedFingerprints.value = [fingerprint];
+    pdfLinksVersion.value += 1;
+    mutationVersion.value += 1;
+    persistCurrent();
+    emitToast(label);
+    return { ok: true, url: cleanUrl };
+  }
+
+  function removePdfLink(fingerprint: string): boolean {
+    if (!fingerprint || !(fingerprint in pdfLinks.value)) return false;
+    pushUndo('Removed linked PDF from record');
+    const next = { ...pdfLinks.value };
+    delete next[fingerprint];
+    pdfLinks.value = next;
+    lastPdfChangedFingerprints.value = [fingerprint];
+    pdfLinksVersion.value += 1;
+    mutationVersion.value += 1;
+    persistCurrent();
+    emitToast('Removed linked PDF from record');
+    return true;
   }
 
   function getEntryTags(fingerprint: string): readonly TagDefinition[] {
@@ -393,12 +450,14 @@ export const useTagsStore = defineStore('tags', () => {
   function importEmbeddedTags(doc: CamtDocument): {
     tagsCreated: number;
     recordsUpdated: number;
+    pdfLinksImported: number;
   } {
     const bundle = doc.embeddedTags;
-    if (!bundle) return { tagsCreated: 0, recordsUpdated: 0 };
+    if (!bundle) return { tagsCreated: 0, recordsUpdated: 0, pdfLinksImported: 0 };
 
     const nextTags: Record<string, TagDefinition> = { ...tagsMap.value };
     const nextAssignments: Record<string, readonly string[]> = { ...assignments.value };
+    const nextPdfLinks: Record<string, string> = { ...pdfLinks.value };
     const idMap = new Map<string, string>();
 
     // Index existing tags by lower-cased name for case-insensitive deduplication
@@ -462,6 +521,8 @@ export const useTagsStore = defineStore('tags', () => {
     }
 
     let recordsUpdated = 0;
+    let pdfLinksImported = 0;
+    const changedPdfFps: string[] = [];
     for (const item of bundle.assignments) {
       let targetFp = item.fingerprint;
       if (!targetFp || !docFingerprints.has(targetFp)) {
@@ -477,20 +538,27 @@ export const useTagsStore = defineStore('tags', () => {
       const mappedIds = item.tagIds
         .map((id) => idMap.get(id))
         .filter((id): id is string => Boolean(id));
-      if (mappedIds.length === 0) continue;
+      if (mappedIds.length > 0) {
+        const prev = nextAssignments[targetFp] ?? [];
+        const merged = Array.from(new Set([...prev, ...mappedIds])).sort();
+        const unchanged =
+          merged.length === prev.length && merged.every((val, idx) => val === prev[idx]);
+        if (!unchanged) {
+          nextAssignments[targetFp] = Object.freeze(merged);
+          recordsUpdated += 1;
+        }
+      }
 
-      const prev = nextAssignments[targetFp] ?? [];
-      const merged = Array.from(new Set([...prev, ...mappedIds])).sort();
-      const unchanged =
-        merged.length === prev.length && merged.every((val, idx) => val === prev[idx]);
-      if (!unchanged) {
-        nextAssignments[targetFp] = Object.freeze(merged);
-        recordsUpdated += 1;
+      const cleanPdfUrl = sanitizeExternalPdfUrl(item.pdfUrl);
+      if (cleanPdfUrl && nextPdfLinks[targetFp] !== cleanPdfUrl) {
+        nextPdfLinks[targetFp] = cleanPdfUrl;
+        pdfLinksImported += 1;
+        changedPdfFps.push(targetFp);
       }
     }
 
-    if (tagsCreated === 0 && recordsUpdated === 0) {
-      return { tagsCreated: 0, recordsUpdated: 0 };
+    if (tagsCreated === 0 && recordsUpdated === 0 && pdfLinksImported === 0) {
+      return { tagsCreated: 0, recordsUpdated: 0, pdfLinksImported: 0 };
     }
 
     const summaryParts: string[] = [];
@@ -498,20 +566,28 @@ export const useTagsStore = defineStore('tags', () => {
       summaryParts.push(`${tagsCreated} tag${tagsCreated === 1 ? '' : 's'}`);
     }
     if (recordsUpdated > 0) {
-      summaryParts.push(`${recordsUpdated} record${recordsUpdated === 1 ? '' : 's'}`);
+      summaryParts.push(`${recordsUpdated} tagged record${recordsUpdated === 1 ? '' : 's'}`);
     }
-    const toastMessage = `Imported ${summaryParts.join(' across ')} from ${doc.fileName}`;
+    if (pdfLinksImported > 0) {
+      summaryParts.push(`${pdfLinksImported} PDF link${pdfLinksImported === 1 ? '' : 's'}`);
+    }
+    const toastMessage = `Imported ${summaryParts.join(', ')} from ${doc.fileName}`;
 
     pushUndo(toastMessage);
     tagsMap.value = nextTags;
     assignments.value = nextAssignments;
+    pdfLinks.value = nextPdfLinks;
     if (tagsCreated > 0) tagsVersion.value += 1;
     if (recordsUpdated > 0) assignmentsVersion.value += 1;
+    if (pdfLinksImported > 0) {
+      lastPdfChangedFingerprints.value = changedPdfFps;
+      pdfLinksVersion.value += 1;
+    }
     mutationVersion.value += 1;
     persistCurrent();
     emitToast(toastMessage);
 
-    return { tagsCreated, recordsUpdated };
+    return { tagsCreated, recordsUpdated, pdfLinksImported };
   }
 
   function clearAllTags(): void {
@@ -537,9 +613,12 @@ export const useTagsStore = defineStore('tags', () => {
     undoStack.value = stack.slice(0, -1);
     tagsMap.value = last.prevTags;
     assignments.value = last.prevAssignments;
+    pdfLinks.value = last.prevPdfLinks;
     activeFilterTagIds.value = activeFilterTagIds.value.filter((id) => id in last.prevTags);
     tagsVersion.value += 1;
     assignmentsVersion.value += 1;
+    lastPdfChangedFingerprints.value = null;
+    pdfLinksVersion.value += 1;
     mutationVersion.value += 1;
     persistCurrent();
     lastToast.value = null;
@@ -575,8 +654,11 @@ export const useTagsStore = defineStore('tags', () => {
   return {
     tagsMap,
     assignments,
+    pdfLinks,
     tagsVersion,
     assignmentsVersion,
+    pdfLinksVersion,
+    lastPdfChangedFingerprints,
     mutationVersion,
     storageWarning,
     lastToast,
@@ -591,6 +673,10 @@ export const useTagsStore = defineStore('tags', () => {
     getEntryTagIds,
     getEntryTags,
     getEntryTagNames,
+    getPdfLink,
+    hasPdfLink,
+    setPdfLink,
+    removePdfLink,
     computeTriState,
     matchesFilter,
     createTag,

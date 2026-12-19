@@ -4,15 +4,43 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import UiDrawer from '@/components/ui/UiDrawer.vue';
 import { useThemeMode } from '@/composables/useThemeMode';
 import EntryInspector from '@/features/details/EntryInspector.vue';
+import PdfViewerModal from '@/features/details/PdfViewerModal.vue';
 import LedgerGrid from '@/features/ledger/LedgerGrid.vue';
 import ReconciliationRibbon from '@/features/statement/ReconciliationRibbon.vue';
 import WorkspaceHeader from '@/features/statement/WorkspaceHeader.vue';
 import EmptyUploadState from '@/features/upload/EmptyUploadState.vue';
 import ParseStatusBanners from '@/features/upload/ParseStatusBanners.vue';
 import { useStatementsStore } from '@/stores/statements';
+import { useTagsStore } from '@/stores/tags';
 import { downloadXmlFile } from '@/utils/download';
 
 const store = useStatementsStore();
+const tagsStore = useTagsStore();
+
+const pdfModalEntryId = ref<string | null>(null);
+const pdfFocusTrigger = ref(0);
+
+const pdfModalEntry = computed(() => {
+  if (!pdfModalEntryId.value || !store.activeStatement) return undefined;
+  return store.activeStatement.entries.find((e) => e.id === pdfModalEntryId.value);
+});
+
+const pdfModalUrl = computed(() => {
+  void tagsStore.pdfLinksVersion;
+  if (!pdfModalEntry.value) return '';
+  return tagsStore.getPdfLink(pdfModalEntry.value.fingerprint) ?? '';
+});
+
+function openPdfModal(entryId: string): void {
+  const entry = store.activeStatement?.entries.find((e) => e.id === entryId);
+  if (!entry || !tagsStore.hasPdfLink(entry.fingerprint)) return;
+  pdfModalEntryId.value = entryId;
+}
+
+function handleEditPdfFromGrid(entryId: string): void {
+  store.selectEntry(entryId);
+  pdfFocusTrigger.value += 1;
+}
 
 function handleExportTaggedXml(): void {
   const exported = store.buildActiveTaggedXml();
@@ -135,6 +163,8 @@ onBeforeUnmount(() => {
             @select-entry="store.selectEntry"
             @select-year="store.selectYear"
             @export-xml="handleExportTaggedXml"
+            @open-pdf="openPdfModal"
+            @edit-pdf="handleEditPdfFromGrid"
           />
 
           <!-- Wide Desktop Docked Transaction Inspector -->
@@ -148,9 +178,11 @@ onBeforeUnmount(() => {
               :can-step-prev="canStepPrev"
               :can-step-next="canStepNext"
               :show-close-button="Boolean(store.selectedEntry)"
+              :focus-pdf-trigger="pdfFocusTrigger"
               @close="store.selectEntry(null)"
               @step-prev="stepEntry(-1)"
               @step-next="stepEntry(1)"
+              @open-pdf="openPdfModal"
             />
           </aside>
 
@@ -166,13 +198,22 @@ onBeforeUnmount(() => {
               :can-step-prev="canStepPrev"
               :can-step-next="canStepNext"
               :show-close-button="true"
+              :focus-pdf-trigger="pdfFocusTrigger"
               @close="store.selectEntry(null)"
               @step-prev="stepEntry(-1)"
               @step-next="stepEntry(1)"
+              @open-pdf="openPdfModal"
             />
           </UiDrawer>
         </div>
       </template>
     </main>
+
+    <PdfViewerModal
+      :open="Boolean(pdfModalEntry && pdfModalUrl)"
+      :entry="pdfModalEntry"
+      :pdf-url="pdfModalUrl"
+      @close="pdfModalEntryId = null"
+    />
   </div>
 </template>

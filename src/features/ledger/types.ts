@@ -57,9 +57,11 @@ export interface LedgerGridContext {
   getEntryTags: (fingerprint: string) => readonly TagDefinition[];
   getEntryTagNames: (fingerprint: string) => string[];
   openRowTagEditor: (entryId: string, fingerprint: string) => void;
+  openRowPdf: (entryId: string) => void;
 }
 
-export type QuickFilterPill = 'all' | 'credits' | 'debits' | 'batches' | 'reversals' | 'pending';
+export type QuickFilterPill =
+  'all' | 'credits' | 'debits' | 'batches' | 'reversals' | 'pending' | 'pdf';
 
 export type GroupPresetId =
   'flat' | 'month' | 'year-month' | 'counterparty' | 'category' | 'tags' | 'direction';

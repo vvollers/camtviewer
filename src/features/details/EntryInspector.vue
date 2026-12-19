@@ -1,10 +1,26 @@
 <script setup lang="ts">
-import { ChevronDown, ChevronUp, FileText, Plus, Tag, X } from '@lucide/vue';
+import {
+  ChevronDown,
+  ChevronUp,
+  ExternalLink,
+  FileText,
+  Link2,
+  Pencil,
+  Plus,
+  Tag,
+  Trash2,
+  X,
+} from '@lucide/vue';
 import { onClickOutside } from '@vueuse/core';
 import { computed, nextTick, ref, watch } from 'vue';
 import UiBadge from '@/components/ui/UiBadge.vue';
 import UiCopyButton from '@/components/ui/UiCopyButton.vue';
-import { formatMoneyEu, type CamtEntry, type MoneyAmount } from '@/domain/camt053';
+import {
+  extractPdfDisplayName,
+  formatMoneyEu,
+  type CamtEntry,
+  type MoneyAmount,
+} from '@/domain/camt053';
 import { TAG_COLOR_STYLES } from '@/features/tags/tagColors';
 import TagPill from '@/features/tags/TagPill.vue';
 import { useTagsStore } from '@/stores/tags';
@@ -19,12 +35,14 @@ const props = defineProps<{
   canStepPrev?: boolean;
   canStepNext?: boolean;
   showCloseButton?: boolean;
+  focusPdfTrigger?: number;
 }>();
 
 const emit = defineEmits<{
   close: [];
   stepPrev: [];
   stepNext: [];
+  openPdf: [entryId: string];
 }>();
 
 const tagsStore = useTagsStore();
@@ -33,6 +51,11 @@ const addTagOpen = ref(false);
 const addTagQuery = ref('');
 const addTagPopoverRef = ref<HTMLElement | null>(null);
 const addTagInputRef = ref<HTMLInputElement | null>(null);
+
+const pdfFormOpen = ref(false);
+const pdfUrlDraft = ref('');
+const pdfUrlError = ref('');
+const pdfInputRef = ref<HTMLInputElement | null>(null);
 
 onClickOutside(addTagPopoverRef, () => {
   addTagOpen.value = false;
@@ -43,12 +66,68 @@ watch(
   () => {
     addTagOpen.value = false;
     addTagQuery.value = '';
+    pdfFormOpen.value = false;
+    pdfUrlDraft.value = '';
+    pdfUrlError.value = '';
     // Keep Details tab default when switching entries unless already inspecting XML
     if (!props.entry) {
       activeTab.value = 'details';
     }
   },
 );
+
+watch(
+  () => props.focusPdfTrigger,
+  (trigger) => {
+    if (!trigger || !props.entry) return;
+    openPdfForm();
+  },
+);
+
+const entryPdfUrl = computed(() => {
+  void tagsStore.pdfLinksVersion;
+  if (!props.entry) return undefined;
+  return tagsStore.getPdfLink(props.entry.fingerprint);
+});
+
+const entryPdfName = computed(() =>
+  entryPdfUrl.value ? extractPdfDisplayName(entryPdfUrl.value) : '',
+);
+
+function openPdfForm(): void {
+  pdfFormOpen.value = true;
+  pdfUrlDraft.value = entryPdfUrl.value ?? '';
+  pdfUrlError.value = '';
+  nextTick(() => {
+    pdfInputRef.value?.focus();
+    pdfInputRef.value?.select();
+  });
+}
+
+function cancelPdfForm(): void {
+  pdfFormOpen.value = false;
+  pdfUrlDraft.value = '';
+  pdfUrlError.value = '';
+}
+
+function handleSavePdfUrl(): void {
+  if (!props.entry) return;
+  const result = tagsStore.setPdfLink(props.entry.fingerprint, pdfUrlDraft.value);
+  if (!result.ok) {
+    pdfUrlError.value = result.error;
+    return;
+  }
+  pdfFormOpen.value = false;
+  pdfUrlDraft.value = '';
+  pdfUrlError.value = '';
+}
+
+function handleRemovePdfUrl(): void {
+  if (!props.entry) return;
+  tagsStore.removePdfLink(props.entry.fingerprint);
+  pdfFormOpen.value = false;
+  pdfUrlError.value = '';
+}
 
 const entryTags = computed(() => {
   void tagsStore.mutationVersion;
@@ -325,6 +404,110 @@ const isoRefsList = computed(() => {
               </p>
             </div>
           </div>
+        </div>
+
+        <!-- External PDF Link Section -->
+        <div class="mt-2.5 border-t border-border/70 pt-2.5">
+          <!-- Linked PDF Pill Card -->
+          <div
+            v-if="entryPdfUrl && !pdfFormOpen"
+            class="flex items-center justify-between gap-2 rounded-md border border-teal-300/80 bg-teal-50/80 px-2.5 py-1.5 dark:border-teal-800/80 dark:bg-teal-950/40"
+          >
+            <button
+              type="button"
+              class="flex min-w-0 flex-1 items-center gap-1.5 text-left text-teal-900 hover:underline dark:text-teal-200 cursor-pointer"
+              :title="`View linked PDF: ${entryPdfUrl}`"
+              @click="emit('openPdf', entry.id)"
+            >
+              <FileText
+                class="size-3.5 shrink-0 text-teal-700 dark:text-teal-300"
+                :stroke-width="1.75"
+                aria-hidden="true"
+              />
+              <span class="truncate text-[11px] font-semibold">{{ entryPdfName }}</span>
+            </button>
+            <div class="flex shrink-0 items-center gap-0.5">
+              <button
+                type="button"
+                aria-label="View linked PDF"
+                title="View PDF in modal (or double-click row)"
+                class="rounded px-1.5 py-0.5 text-[11px] font-semibold text-teal-800 hover:bg-teal-100 dark:text-teal-200 dark:hover:bg-teal-900/70 cursor-pointer"
+                @click="emit('openPdf', entry.id)"
+              >
+                View
+              </button>
+              <a
+                :href="entryPdfUrl"
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="Open PDF in new tab"
+                title="Open PDF in new tab"
+                class="inline-flex size-6 items-center justify-center rounded text-teal-700 hover:bg-teal-100 dark:text-teal-300 dark:hover:bg-teal-900/70"
+              >
+                <ExternalLink class="size-3" :stroke-width="1.75" aria-hidden="true" />
+              </a>
+              <button
+                type="button"
+                aria-label="Edit PDF link"
+                title="Edit PDF link"
+                class="inline-flex size-6 items-center justify-center rounded text-teal-700 hover:bg-teal-100 dark:text-teal-300 dark:hover:bg-teal-900/70 cursor-pointer"
+                @click="openPdfForm"
+              >
+                <Pencil class="size-3" :stroke-width="1.75" aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                aria-label="Remove PDF link"
+                title="Remove PDF link"
+                class="inline-flex size-6 items-center justify-center rounded text-ink-muted hover:bg-danger-soft hover:text-danger cursor-pointer"
+                @click="handleRemovePdfUrl"
+              >
+                <Trash2 class="size-3" :stroke-width="1.75" aria-hidden="true" />
+              </button>
+            </div>
+          </div>
+
+          <!-- Inline Attach / Edit PDF Form -->
+          <form v-else-if="pdfFormOpen" class="space-y-1.5" @submit.prevent="handleSavePdfUrl">
+            <div class="flex items-center gap-1.5">
+              <input
+                ref="pdfInputRef"
+                v-model="pdfUrlDraft"
+                type="url"
+                aria-label="External PDF URL"
+                placeholder="https://…/invoice.pdf"
+                class="h-7 min-w-0 flex-1 rounded border border-border-strong bg-surface px-2 font-mono text-[11px] text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none"
+                @keydown.escape.prevent="cancelPdfForm"
+              />
+              <button
+                type="submit"
+                class="inline-flex h-7 shrink-0 items-center rounded bg-accent px-2.5 text-[11px] font-medium text-white hover:bg-accent-hover dark:text-slate-950 cursor-pointer"
+              >
+                Save
+              </button>
+              <button
+                type="button"
+                class="inline-flex h-7 shrink-0 items-center rounded border border-border-strong px-2 text-[11px] text-ink-muted hover:bg-surface-subtle hover:text-ink cursor-pointer"
+                @click="cancelPdfForm"
+              >
+                Cancel
+              </button>
+            </div>
+            <p v-if="pdfUrlError" class="text-[11px] font-medium text-danger" role="alert">
+              {{ pdfUrlError }}
+            </p>
+          </form>
+
+          <!-- Empty Attach Button -->
+          <button
+            v-else
+            type="button"
+            class="inline-flex h-6 items-center gap-1 rounded-full border border-dashed border-border-strong px-2.5 text-[11px] font-medium text-ink-muted transition-colors hover:border-teal-500 hover:text-teal-700 dark:hover:text-teal-300 cursor-pointer"
+            @click="openPdfForm"
+          >
+            <Link2 class="size-3" :stroke-width="1.75" aria-hidden="true" />
+            <span>Attach external PDF link</span>
+          </button>
         </div>
       </div>
 

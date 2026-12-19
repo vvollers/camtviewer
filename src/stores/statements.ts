@@ -358,6 +358,7 @@ export const useStatementsStore = defineStore('statements', () => {
       document: file.document,
       tags: tagsStore.tagList.map((t) => ({ id: t.id, name: t.name, color: t.color })),
       assignmentsByFingerprint: tagsStore.assignments,
+      pdfLinksByFingerprint: tagsStore.pdfLinks,
     });
     return {
       fileName: buildTaggedExportFileName(file.fileName),

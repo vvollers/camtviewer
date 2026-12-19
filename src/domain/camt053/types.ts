@@ -205,6 +205,7 @@ export interface EmbeddedTagAssignment {
   readonly stmtIndex?: number;
   readonly ntryIndex?: number;
   readonly tagIds: readonly string[];
+  readonly pdfUrl?: string;
 }
 
 export interface EmbeddedTagBundle {

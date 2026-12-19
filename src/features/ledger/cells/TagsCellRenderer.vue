@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { Plus } from '@lucide/vue';
+import { FileText, Plus } from '@lucide/vue';
 import type { ICellRendererParams } from 'ag-grid-enterprise';
 import { computed, shallowRef } from 'vue';
+import { extractPdfDisplayName } from '@/domain/camt053';
 import TagPill from '@/features/tags/TagPill.vue';
 import { useTagsStore } from '@/stores/tags';
 import type { TagDefinition } from '@/utils/tagStorage';
@@ -37,6 +38,15 @@ const tags = computed<readonly TagDefinition[]>(() => {
   return tagsStore.getEntryTags(rowData.value.fingerprint);
 });
 
+const pdfUrl = computed(() => {
+  if (isGroupOrTotal.value || !rowData.value) return undefined;
+  return tagsStore.getPdfLink(rowData.value.fingerprint);
+});
+
+const pdfTooltip = computed(() =>
+  pdfUrl.value ? `Open PDF: ${extractPdfDisplayName(pdfUrl.value)} (or double-click row)` : '',
+);
+
 const visibleTags = computed(() => tags.value.slice(0, 2));
 const hiddenCount = computed(() => Math.max(0, tags.value.length - 2));
 const hiddenTooltip = computed(() =>
@@ -50,10 +60,28 @@ function openTagEditor(): void {
   if (!rowData.value) return;
   ctx.value?.openRowTagEditor(rowData.value.id, rowData.value.fingerprint);
 }
+
+function openLinkedPdf(): void {
+  if (!rowData.value || !pdfUrl.value) return;
+  ctx.value?.openRowPdf(rowData.value.id);
+}
 </script>
 
 <template>
   <div v-if="!isGroupOrTotal && rowData" class="flex h-full min-w-0 items-center gap-1">
+    <button
+      v-if="pdfUrl"
+      type="button"
+      data-pdf-action="open-pdf"
+      :title="pdfTooltip"
+      :aria-label="`Open linked PDF for ${rowData.counterpartyName || 'record'}`"
+      class="inline-flex h-5 shrink-0 items-center gap-0.5 rounded-full border border-teal-300 bg-teal-50 px-1.5 text-[10px] font-semibold text-teal-800 transition-colors hover:bg-teal-100 dark:border-teal-700/70 dark:bg-teal-950/70 dark:text-teal-200 dark:hover:bg-teal-900/80 cursor-pointer"
+      @mousedown.stop.prevent
+      @click.stop="openLinkedPdf"
+    >
+      <FileText class="size-2.5 shrink-0" :stroke-width="2" aria-hidden="true" />
+      <span>PDF</span>
+    </button>
     <div v-if="tags.length > 0" class="flex min-w-0 flex-1 items-center gap-1 overflow-hidden">
       <TagPill v-for="tag in visibleTags" :key="tag.id" :tag="tag" compact />
       <span

@@ -392,4 +392,93 @@ test.describe('CAMT.053 Statement Viewer E2E', () => {
 
     expect(pageErrors).toEqual([]);
   });
+
+  test('attaches external PDF link, highlights linked row, opens PDF modal on double-click, and round-trips via Export XML', async ({
+    page,
+  }) => {
+    const testPdfUrl =
+      'https://www.mijnvveportaal.nl/docs/Park%20070%20A9/Facturen/2025/BOUW%20INTRESD.pdf';
+    const pageErrors: string[] = [];
+    page.on('pageerror', (err) => pageErrors.push(err.message));
+
+    // Stub external PDF response for deterministic offline-safe E2E runs
+    await page.route(testPdfUrl, async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/pdf',
+        body: '%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n',
+      });
+    });
+
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Load Sample Statement' }).click();
+    await expect(page.getByRole('heading', { name: 'Acme BV Operating Account' })).toBeVisible();
+
+    const grid = page.getByRole('treegrid');
+    const targetRow = grid.locator('.ag-row', {
+      hasText: 'Example Cloud GmbH',
+    });
+    const otherRow = grid.locator('.ag-row', {
+      hasText: 'Northwind Trading BV',
+    });
+
+    // Click target row to inspect, then attach external PDF URL
+    await targetRow.first().click();
+    const inspector = page.getByRole('complementary', { name: 'Transaction Inspector' });
+    await inspector.getByRole('button', { name: 'Attach external PDF link' }).click();
+    await inspector.getByLabel('External PDF URL').fill(testPdfUrl);
+    await inspector.getByRole('button', { name: 'Save', exact: true }).click();
+
+    await expect(inspector.getByText('BOUW INTRESD.pdf')).toBeVisible();
+
+    // Linked row gets distinct background class & computed color vs unlinked row
+    await expect(targetRow.first()).toHaveClass(/camt-row-pdf-linked/);
+    await expect(grid.locator('[data-pdf-action="open-pdf"]').first()).toBeVisible();
+    const linkedBg = await targetRow.first().evaluate((el) => getComputedStyle(el).backgroundColor);
+    const normalBg = await otherRow.first().evaluate((el) => getComputedStyle(el).backgroundColor);
+    expect(linkedBg).not.toBe(normalBg);
+
+    // Double-clicking the linked row opens the PDF modal with the iframe
+    await targetRow.first().dblclick();
+    const pdfDialog = page.getByRole('dialog', { name: /Linked PDF: BOUW INTRESD\.pdf/i });
+    await expect(pdfDialog).toBeVisible();
+    await expect(pdfDialog.locator('iframe')).toHaveAttribute('src', testPdfUrl);
+    await expectZeroA11yViolations(page, 'PDF viewer modal (light)');
+
+    // Escape closes the modal cleanly
+    await page.keyboard.press('Escape');
+    await expect(pdfDialog).toHaveCount(0);
+
+    // Export XML -> clear localStorage & reload -> re-upload exported XML -> verify PDF link restored!
+    const downloadPromise = page.waitForEvent('download');
+    await page.getByRole('button', { name: 'Export XML' }).click();
+    const download = await downloadPromise;
+    const downloadedPath = await download.path();
+    expect(downloadedPath).toBeTruthy();
+
+    await page.evaluate(() => localStorage.clear());
+    await page.reload();
+    await expect(
+      page.getByRole('heading', { name: 'Inspect ISO 20022 CAMT.053 Statements' }),
+    ).toBeVisible();
+
+    await page.locator('input[type="file"]').first().setInputFiles(downloadedPath!);
+    await expect(page.getByRole('heading', { name: 'Acme BV Operating Account' })).toBeVisible();
+    await expect(page.getByRole('status', { name: 'Tag action notification' })).toContainText(
+      /1 PDF link/i,
+    );
+
+    const restoredRow = page
+      .getByRole('treegrid')
+      .locator('.ag-row', { hasText: 'Example Cloud GmbH' })
+      .first();
+    await expect(restoredRow).toHaveClass(/camt-row-pdf-linked/);
+    await restoredRow.dblclick();
+    await expect(
+      page.getByRole('dialog', { name: /Linked PDF: BOUW INTRESD\.pdf/i }),
+    ).toBeVisible();
+
+    expect(pageErrors).toEqual([]);
+  });
 });

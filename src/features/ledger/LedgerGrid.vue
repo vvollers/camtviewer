@@ -18,6 +18,7 @@ import type {
   MenuItemDef,
   RowClassParams,
   RowClickedEvent,
+  RowDoubleClickedEvent,
   RowSelectionOptions,
   SideBarDef,
   StatusPanelDef,
@@ -62,6 +63,8 @@ const emit = defineEmits<{
   selectEntry: [entryId: string | null];
   selectYear: [year: string | null];
   exportXml: [];
+  openPdf: [entryId: string];
+  editPdf: [entryId: string];
 }>();
 
 const tagsStore = useTagsStore();
@@ -110,20 +113,23 @@ const columnDefs = computed<ColDef<LedgerRow>[]>(() =>
 );
 
 const pillCounts = computed<PillCounts>(() => {
+  void tagsStore.pdfLinksVersion;
   const rows = rowData.value;
   let credits = 0;
   let debits = 0;
   let batches = 0;
   let reversals = 0;
   let pending = 0;
+  let pdf = 0;
   for (const r of rows) {
     if (r.direction === 'Credit') credits += 1;
     else debits += 1;
     if (r.isBatch) batches += 1;
     if (r.isReversal) reversals += 1;
     if (r.status === 'PDNG') pending += 1;
+    if (tagsStore.hasPdfLink(r.fingerprint)) pdf += 1;
   }
-  return { all: rows.length, credits, debits, batches, reversals, pending };
+  return { all: rows.length, credits, debits, batches, reversals, pending, pdf };
 });
 
 function collectFilteredFingerprints(): readonly string[] {
@@ -183,6 +189,7 @@ const gridContext = computed<LedgerGridContext>(() => ({
   getEntryTags: (fp) => tagsStore.getEntryTags(fp),
   getEntryTagNames: (fp) => tagsStore.getEntryTagNames(fp),
   openRowTagEditor: openTagPaletteForRow,
+  openRowPdf: (entryId) => emit('openPdf', entryId),
 }));
 
 const rowSelection: RowSelectionOptions<LedgerRow> = {
@@ -194,11 +201,16 @@ const rowSelection: RowSelectionOptions<LedgerRow> = {
   enableClickSelection: false,
 };
 
-function getRowClass(params: RowClassParams<LedgerRow>): string {
-  if (params.data && params.data.id === props.selectedEntryId) {
-    return 'camt-row-inspected';
+function getRowClass(params: RowClassParams<LedgerRow>): string[] {
+  if (!params.data) return [];
+  const classes: string[] = [];
+  if (tagsStore.hasPdfLink(params.data.fingerprint)) {
+    classes.push('camt-row-pdf-linked');
   }
-  return '';
+  if (params.data.id === props.selectedEntryId) {
+    classes.push('camt-row-inspected');
+  }
+  return classes;
 }
 
 const defaultColDef = computed<ColDef<LedgerRow>>(() => ({
@@ -339,6 +351,8 @@ function doesExternalFilterPass(node: { data?: LedgerRow }): boolean {
       return row.isReversal;
     case 'pending':
       return row.status === 'PDNG';
+    case 'pdf':
+      return tagsStore.hasPdfLink(row.fingerprint);
     default:
       return true;
   }
@@ -456,7 +470,30 @@ function onRowClicked(event: RowClickedEvent<LedgerRow>): void {
     return;
   }
   const target = event.event?.target as HTMLElement | null;
-  if (target?.closest('.ag-selection-checkbox') || target?.closest('[data-tag-action]')) {
+  if (
+    target?.closest('.ag-selection-checkbox') ||
+    target?.closest('[data-tag-action]') ||
+    target?.closest('[data-pdf-action]')
+  ) {
+    return;
+  }
+  emit('selectEntry', event.data.id);
+}
+
+function onRowDoubleClicked(event: RowDoubleClickedEvent<LedgerRow>): void {
+  if (event.node.group || event.node.footer || event.node.rowPinned || !event.data) {
+    return;
+  }
+  const target = event.event?.target as HTMLElement | null;
+  if (
+    target?.closest('.ag-selection-checkbox') ||
+    target?.closest('[data-tag-action]') ||
+    target?.closest('[data-pdf-action]')
+  ) {
+    return;
+  }
+  if (tagsStore.hasPdfLink(event.data.fingerprint)) {
+    emit('openPdf', event.data.id);
     return;
   }
   emit('selectEntry', event.data.id);
@@ -586,6 +623,22 @@ function getContextMenuItems(
       name: 'Inspect Transaction',
       action: () => emit('selectEntry', row.id),
     });
+
+    if (tagsStore.hasPdfLink(row.fingerprint)) {
+      custom.push({
+        name: 'View Linked PDF',
+        action: () => emit('openPdf', row.id),
+      });
+      custom.push({
+        name: 'Edit / Remove PDF Link…',
+        action: () => emit('editPdf', row.id),
+      });
+    } else {
+      custom.push({
+        name: 'Attach External PDF Link…',
+        action: () => emit('editPdf', row.id),
+      });
+    }
 
     custom.push({
       name: isRowInMultiSelect ? `Edit tags (${targetFps.length} selected)…` : 'Edit tags… (T)',
@@ -788,6 +841,33 @@ watch(
 );
 
 watch(
+  () => tagsStore.pdfLinksVersion,
+  () => {
+    const api = gridApi.value;
+    if (!api || api.isDestroyed()) return;
+    const changed = tagsStore.lastPdfChangedFingerprints;
+    if (changed && changed.length > 0 && changed.length <= 20) {
+      const changedSet = new Set(changed);
+      const nodesToRedraw = [];
+      for (const row of rowData.value) {
+        if (changedSet.has(row.fingerprint)) {
+          const node = api.getRowNode(row.id);
+          if (node) nodesToRedraw.push(node);
+        }
+      }
+      if (nodesToRedraw.length > 0) {
+        api.redrawRows({ rowNodes: nodesToRedraw });
+      }
+    } else {
+      api.redrawRows();
+    }
+    if (activePill.value === 'pdf') {
+      api.onFilterChanged();
+    }
+  },
+);
+
+watch(
   [() => tagsStore.filterMode, () => tagsStore.filterSpecial, () => tagsStore.activeFilterTagIds],
   () => {
     gridApi.value?.onFilterChanged();
@@ -932,6 +1012,7 @@ onBeforeUnmount(() => {
           @model-updated="onModelUpdated"
           @selection-changed="onSelectionChanged"
           @row-clicked="onRowClicked"
+          @row-double-clicked="onRowDoubleClicked"
           @cell-key-down="onCellKeyDown"
           @find-changed="onFindChanged"
         />
@@ -961,8 +1042,17 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
+.camt-ledger-host :deep(.ag-row.camt-row-pdf-linked) {
+  background-color: var(--row-pdf-bg) !important;
+  box-shadow: inset 3px 0 0 0 var(--row-pdf-accent);
+}
+
+.camt-ledger-host :deep(.ag-row.camt-row-pdf-linked.ag-row-hover) {
+  background-color: var(--row-pdf-bg-hover) !important;
+}
+
 .camt-ledger-host :deep(.camt-row-inspected) {
-  box-shadow: inset 2px 0 0 0 var(--accent-base);
+  box-shadow: inset 3px 0 0 0 var(--accent-base);
 }
 
 .camt-ledger-host :deep(.ag-status-bar) {

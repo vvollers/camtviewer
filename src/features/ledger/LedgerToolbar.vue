@@ -28,6 +28,7 @@ export interface PillCounts {
   batches: number;
   reversals: number;
   pending: number;
+  pdf: number;
 }
 
 defineProps<{
@@ -251,6 +252,20 @@ defineExpose({ focusQuickFilter, focusFindInput });
             @click="emit('selectPill', 'pending')"
           >
             Pending
+          </button>
+          <button
+            v-if="pillCounts.pdf > 0"
+            type="button"
+            :aria-pressed="activePill === 'pdf'"
+            :class="[
+              'h-7 rounded-full px-2.5 text-xs font-medium transition-colors cursor-pointer tabular-nums',
+              activePill === 'pdf'
+                ? 'bg-accent text-white dark:text-slate-950'
+                : 'text-teal-700 hover:bg-teal-50 dark:text-teal-300 dark:hover:bg-teal-950/60',
+            ]"
+            @click="emit('selectPill', 'pdf')"
+          >
+            PDF ({{ pillCounts.pdf }})
           </button>
         </div>
 

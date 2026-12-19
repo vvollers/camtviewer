@@ -1,3 +1,5 @@
+import { sanitizeExternalPdfUrl } from '@/domain/camt053';
+
 export const TAG_STORAGE_KEY = 'camtviewer:tags:v1';
 
 export const TAG_COLORS = [
@@ -25,6 +27,8 @@ export interface TagStoreSnapshotV1 {
   readonly tags: Record<string, TagDefinition>;
   /** Opaque entry fingerprint hash -> sorted unique tag IDs. */
   readonly assignments: Record<string, readonly string[]>;
+  /** Opaque entry fingerprint hash -> validated external PDF URL (`http://` or `https://`). */
+  readonly pdfLinks: Record<string, string>;
 }
 
 export interface TagStorageAdapter {
@@ -38,6 +42,7 @@ export function createEmptyTagSnapshot(): TagStoreSnapshotV1 {
     version: 1,
     tags: {},
     assignments: {},
+    pdfLinks: {},
   };
 }
 
@@ -86,10 +91,22 @@ export function sanitizeTagSnapshot(raw: unknown): TagStoreSnapshotV1 {
     }
   }
 
+  const cleanPdfLinks: Record<string, string> = {};
+  if (obj.pdfLinks && typeof obj.pdfLinks === 'object' && !Array.isArray(obj.pdfLinks)) {
+    for (const [fp, rawUrl] of Object.entries(obj.pdfLinks as Record<string, unknown>)) {
+      if (!fp) continue;
+      const cleanUrl = sanitizeExternalPdfUrl(rawUrl);
+      if (cleanUrl) {
+        cleanPdfLinks[fp] = cleanUrl;
+      }
+    }
+  }
+
   return {
     version: 1,
     tags: cleanTags,
     assignments: cleanAssignments,
+    pdfLinks: cleanPdfLinks,
   };
 }
 
