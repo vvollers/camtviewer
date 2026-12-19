@@ -1,13 +1,11 @@
 <script setup lang="ts">
 import type { ICellRendererParams } from 'ag-grid-enterprise';
 import { computed } from 'vue';
-import type { LedgerGridContext, LedgerRow } from '../types';
+import type { LedgerRow } from '../types';
 
 const props = defineProps<{
   params: ICellRendererParams<LedgerRow>;
 }>();
-
-const isPrivacy = computed(() => Boolean((props.params.context as LedgerGridContext)?.privacyMode));
 
 const isGroupOrTotal = computed(() =>
   Boolean(props.params.node?.group || props.params.node?.footer || props.params.node?.rowPinned),
@@ -19,9 +17,6 @@ const primaryText = computed(() => {
   }
   const data = props.params.data;
   if (!data) return '';
-  if (isPrivacy.value) {
-    return data.isBatch ? 'Redacted Batch' : 'Redacted Counterparty';
-  }
   return data.counterpartyName;
 });
 
@@ -29,9 +24,6 @@ const subtitleText = computed(() => {
   if (isGroupOrTotal.value) return '';
   const data = props.params.data;
   if (!data) return '';
-  if (isPrivacy.value) {
-    return data.isBatch ? `${data.batchCount} child transactions` : '•••• •••• •••• ••••';
-  }
   return data.counterpartySubtitle;
 });
 

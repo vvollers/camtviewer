@@ -1,18 +1,21 @@
 <script setup lang="ts">
-import { ChevronDown, ChevronUp, FileText, X } from '@lucide/vue';
-import { computed, ref, watch } from 'vue';
+import { ChevronDown, ChevronUp, FileText, Plus, Tag, X } from '@lucide/vue';
+import { onClickOutside } from '@vueuse/core';
+import { computed, nextTick, ref, watch } from 'vue';
 import UiBadge from '@/components/ui/UiBadge.vue';
 import UiCopyButton from '@/components/ui/UiCopyButton.vue';
 import { formatMoneyEu, type CamtEntry, type MoneyAmount } from '@/domain/camt053';
+import { TAG_COLOR_STYLES } from '@/features/tags/tagColors';
+import TagPill from '@/features/tags/TagPill.vue';
+import { useTagsStore } from '@/stores/tags';
 import { formatIsoDate } from '@/utils/date';
-import { formatIban, normalizeIban, redactIban } from '@/utils/iban';
+import { formatIban, normalizeIban } from '@/utils/iban';
 import RawXmlViewer from './RawXmlViewer.vue';
 
 type InspectorTab = 'details' | 'refs' | 'xml';
 
 const props = defineProps<{
   entry: CamtEntry | undefined;
-  privacyMode: boolean;
   canStepPrev?: boolean;
   canStepNext?: boolean;
   showCloseButton?: boolean;
@@ -24,17 +27,67 @@ const emit = defineEmits<{
   stepNext: [];
 }>();
 
+const tagsStore = useTagsStore();
 const activeTab = ref<InspectorTab>('details');
+const addTagOpen = ref(false);
+const addTagQuery = ref('');
+const addTagPopoverRef = ref<HTMLElement | null>(null);
+const addTagInputRef = ref<HTMLInputElement | null>(null);
+
+onClickOutside(addTagPopoverRef, () => {
+  addTagOpen.value = false;
+});
 
 watch(
   () => props.entry?.id,
   () => {
+    addTagOpen.value = false;
+    addTagQuery.value = '';
     // Keep Details tab default when switching entries unless already inspecting XML
     if (!props.entry) {
       activeTab.value = 'details';
     }
   },
 );
+
+const entryTags = computed(() => {
+  void tagsStore.mutationVersion;
+  if (!props.entry) return [];
+  return tagsStore.getEntryTags(props.entry.fingerprint);
+});
+
+const entryTagIdSet = computed(() => new Set(entryTags.value.map((t) => t.id)));
+
+const availableTagsToAdd = computed(() => {
+  const q = addTagQuery.value.trim().toLowerCase();
+  return tagsStore.tagList.filter((t) => !q || t.name.toLowerCase().includes(q));
+});
+
+const canCreateTagInline = computed(() => {
+  const q = addTagQuery.value.trim();
+  return q.length > 0 && !tagsStore.findTagByName(q);
+});
+
+function toggleAddTagPopover(): void {
+  addTagOpen.value = !addTagOpen.value;
+  if (addTagOpen.value) {
+    addTagQuery.value = '';
+    nextTick(() => addTagInputRef.value?.focus());
+  }
+}
+
+function handleToggleEntryTag(tagId: string): void {
+  if (!props.entry) return;
+  tagsStore.toggleTagOnEntry(props.entry.fingerprint, tagId);
+}
+
+function handleCreateAndAddTag(): void {
+  if (!props.entry) return;
+  const created = tagsStore.createTag(addTagQuery.value);
+  if (!created) return;
+  tagsStore.addTagsToEntries([props.entry.fingerprint], [created.id]);
+  addTagQuery.value = '';
+}
 
 const firstTx = computed(() => props.entry?.txDetails[0]);
 
@@ -44,12 +97,11 @@ const counterpartyRole = computed(() =>
 
 const formattedAmount = computed(() => {
   if (!props.entry) return '';
-  if (props.privacyMode) return `••••,•• ${props.entry.amount.currency}`;
   return formatMoneyEu(props.entry.amount, { showSign: 'always', showCurrency: true });
 });
 
 const copyableAmount = computed(() => {
-  if (!props.entry || props.privacyMode) return '';
+  if (!props.entry) return '';
   return formatMoneyEu(props.entry.amount, {
     showSign: 'always',
     minusSign: 'ascii',
@@ -58,18 +110,11 @@ const copyableAmount = computed(() => {
 });
 
 function displayIban(iban?: string): string {
-  if (!iban) return '';
-  return props.privacyMode ? redactIban(iban) : formatIban(iban);
-}
-
-function displayText(value?: string): string {
-  if (!value) return '';
-  return props.privacyMode ? '••••••••' : value;
+  return iban ? formatIban(iban) : '';
 }
 
 function displayChildAmount(amount?: MoneyAmount): string {
   if (!amount) return '';
-  if (props.privacyMode) return `••••,•• ${amount.currency}`;
   return formatMoneyEu(amount, { showSign: 'always', showCurrency: false });
 }
 
@@ -180,7 +225,7 @@ const isoRefsList = computed(() => {
           <div
             :class="[
               'font-mono text-xl font-bold tracking-tight tabular-nums',
-              !privacyMode && entry.creditDebit === 'CRDT' ? 'text-credit' : 'text-ink',
+              entry.creditDebit === 'CRDT' ? 'text-credit' : 'text-ink',
             ]"
           >
             {{ formattedAmount }}
@@ -192,6 +237,94 @@ const isoRefsList = computed(() => {
           Booked {{ formatIsoDate(entry.bookingDate) || '—' }}
           <span aria-hidden="true"> · </span>
           Value {{ formatIsoDate(entry.valueDate) || '—' }}
+        </div>
+
+        <!-- Entry Tags Section -->
+        <div ref="addTagPopoverRef" class="relative mt-2.5 flex flex-wrap items-center gap-1">
+          <Tag
+            class="mr-0.5 size-3 shrink-0 text-ink-muted"
+            :stroke-width="1.75"
+            aria-hidden="true"
+          />
+          <TagPill
+            v-for="tag in entryTags"
+            :key="tag.id"
+            :tag="tag"
+            compact
+            removable
+            @remove="tagsStore.removeTagsFromEntries([entry.fingerprint], [$event])"
+          />
+          <button
+            type="button"
+            :aria-expanded="addTagOpen"
+            class="inline-flex h-5 items-center gap-0.5 rounded-full border border-dashed border-border-strong px-2 text-[11px] font-medium text-ink-muted transition-colors hover:border-accent hover:text-accent cursor-pointer"
+            @click="toggleAddTagPopover"
+          >
+            <Plus class="size-2.5" :stroke-width="2.25" aria-hidden="true" />
+            <span>Add tag</span>
+          </button>
+
+          <!-- Inline Inspector Tag Picker Popover -->
+          <div
+            v-if="addTagOpen"
+            role="dialog"
+            aria-label="Edit tags for this transaction"
+            class="absolute top-full left-0 z-40 mt-1.5 w-60 rounded-lg border border-border-strong bg-surface p-2 shadow-xl"
+          >
+            <input
+              ref="addTagInputRef"
+              v-model="addTagQuery"
+              type="text"
+              maxlength="40"
+              aria-label="Search or create tag"
+              placeholder="Search or create tag…"
+              class="h-7 w-full rounded border border-border-strong bg-surface px-2 text-xs text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none"
+              @keydown.enter.prevent="
+                canCreateTagInline
+                  ? handleCreateAndAddTag()
+                  : availableTagsToAdd[0] && handleToggleEntryTag(availableTagsToAdd[0].id)
+              "
+              @keydown.escape.prevent="addTagOpen = false"
+            />
+            <div class="mt-1.5 max-h-44 overflow-y-auto space-y-0.5">
+              <button
+                v-if="canCreateTagInline"
+                type="button"
+                class="flex w-full items-center gap-1.5 rounded px-2 py-1.5 text-left text-xs font-medium text-accent hover:bg-accent-soft cursor-pointer"
+                @click="handleCreateAndAddTag"
+              >
+                <Plus class="size-3 shrink-0" :stroke-width="2" aria-hidden="true" />
+                <span class="truncate">Create &ldquo;{{ addTagQuery.trim() }}&rdquo;</span>
+              </button>
+              <button
+                v-for="tag in availableTagsToAdd"
+                :key="tag.id"
+                type="button"
+                class="flex w-full items-center justify-between gap-2 rounded px-2 py-1 text-left text-xs text-ink-secondary hover:bg-surface-subtle hover:text-ink cursor-pointer"
+                @click="handleToggleEntryTag(tag.id)"
+              >
+                <span class="flex min-w-0 items-center gap-1.5">
+                  <span
+                    :class="['size-2 shrink-0 rounded-full', TAG_COLOR_STYLES[tag.color].dot]"
+                    aria-hidden="true"
+                  />
+                  <span class="truncate font-medium text-ink">{{ tag.name }}</span>
+                </span>
+                <span
+                  v-if="entryTagIdSet.has(tag.id)"
+                  class="text-[10px] font-semibold text-accent"
+                >
+                  Tagged
+                </span>
+              </button>
+              <p
+                v-if="availableTagsToAdd.length === 0 && !canCreateTagInline"
+                class="px-2 py-2 text-center text-[11px] text-ink-muted"
+              >
+                Type a tag name and press Enter.
+              </p>
+            </div>
+          </div>
         </div>
       </div>
 
@@ -237,7 +370,7 @@ const isoRefsList = computed(() => {
               >
                 <dt class="text-ink-muted">Name</dt>
                 <dd class="font-semibold text-ink break-words">
-                  {{ displayText(entry.counterparty.name) }}
+                  {{ entry.counterparty.name }}
                 </dd>
               </div>
               <div
@@ -248,7 +381,6 @@ const isoRefsList = computed(() => {
                 <dd class="flex items-center gap-1 font-mono text-[11px] font-medium text-ink">
                   <span class="break-all">{{ displayIban(entry.counterparty.iban) }}</span>
                   <UiCopyButton
-                    v-if="!privacyMode"
                     :value="normalizeIban(entry.counterparty.iban)"
                     label="Copy counterparty IBAN"
                     class="size-5"
@@ -261,7 +393,7 @@ const isoRefsList = computed(() => {
               >
                 <dt class="text-ink-muted">Account</dt>
                 <dd class="font-mono text-[11px] text-ink">
-                  {{ displayText(entry.counterparty.otherAccountId) }}
+                  {{ entry.counterparty.otherAccountId }}
                 </dd>
               </div>
               <div
@@ -279,7 +411,7 @@ const isoRefsList = computed(() => {
               >
                 <dt class="text-ink-muted">Creditor ID</dt>
                 <dd class="font-mono text-[11px] text-ink">
-                  {{ displayText(entry.counterparty.creditorSchemeId) }}
+                  {{ entry.counterparty.creditorSchemeId }}
                 </dd>
               </div>
               <div
@@ -287,14 +419,14 @@ const isoRefsList = computed(() => {
                 class="grid grid-cols-[76px_1fr] items-start gap-2"
               >
                 <dt class="text-ink-muted">Ult. Debtor</dt>
-                <dd class="text-ink">{{ displayText(firstTx.ultimateDebtor.name) }}</dd>
+                <dd class="text-ink">{{ firstTx.ultimateDebtor.name }}</dd>
               </div>
               <div
                 v-if="firstTx?.ultimateCreditor?.name"
                 class="grid grid-cols-[76px_1fr] items-start gap-2"
               >
                 <dt class="text-ink-muted">Ult. Creditor</dt>
-                <dd class="text-ink">{{ displayText(firstTx.ultimateCreditor.name) }}</dd>
+                <dd class="text-ink">{{ firstTx.ultimateCreditor.name }}</dd>
               </div>
             </dl>
           </section>
@@ -315,7 +447,7 @@ const isoRefsList = computed(() => {
 
             <div class="mt-2 rounded-md border border-border bg-surface-subtle/50 p-3">
               <p class="leading-5 text-ink break-words">
-                {{ privacyMode ? 'Redacted remittance text' : entry.primaryRemittance }}
+                {{ entry.primaryRemittance }}
               </p>
 
               <!-- Structured Ref + EndToEndId + Parsed SEPA Tags -->
@@ -331,9 +463,8 @@ const isoRefsList = computed(() => {
                   <dd
                     class="flex min-w-0 items-center justify-between gap-1 font-mono text-[11px] text-ink"
                   >
-                    <span class="truncate">{{ displayText(entry.structuredRef) }}</span>
+                    <span class="truncate">{{ entry.structuredRef }}</span>
                     <UiCopyButton
-                      v-if="!privacyMode"
                       :value="entry.structuredRef"
                       label="Copy structured creditor reference"
                       class="size-5"
@@ -346,9 +477,8 @@ const isoRefsList = computed(() => {
                   <dd
                     class="flex min-w-0 items-center justify-between gap-1 font-mono text-[11px] text-ink"
                   >
-                    <span class="truncate">{{ displayText(entry.endToEndId) }}</span>
+                    <span class="truncate">{{ entry.endToEndId }}</span>
                     <UiCopyButton
-                      v-if="!privacyMode"
                       :value="entry.endToEndId"
                       label="Copy End-to-End ID"
                       class="size-5"
@@ -365,7 +495,7 @@ const isoRefsList = computed(() => {
                     {{ tag.key }}
                   </dt>
                   <dd class="break-words text-[11px] text-ink">
-                    {{ displayText(tag.value) }}
+                    {{ tag.value }}
                   </dd>
                 </div>
               </dl>
@@ -373,9 +503,8 @@ const isoRefsList = computed(() => {
               <!-- Raw multi-line Ustrd & AddtlNtryInf -->
               <div
                 v-if="
-                  !privacyMode &&
-                  ((firstTx && firstTx.remittance.unstructured.length > 1) ||
-                    (entry.additionalInfo && entry.additionalInfo !== entry.primaryRemittance))
+                  (firstTx && firstTx.remittance.unstructured.length > 1) ||
+                  (entry.additionalInfo && entry.additionalInfo !== entry.primaryRemittance)
                 "
                 class="mt-2.5 border-t border-border pt-2 text-[11px] text-ink-muted"
               >
@@ -428,9 +557,8 @@ const isoRefsList = computed(() => {
               <div v-if="entry.acctSvcrRef" class="grid grid-cols-[76px_1fr] items-center gap-2">
                 <dt class="text-ink-muted">Bank Ref</dt>
                 <dd class="flex items-center gap-1 font-mono text-[11px] font-medium text-ink">
-                  <span class="truncate">{{ displayText(entry.acctSvcrRef) }}</span>
+                  <span class="truncate">{{ entry.acctSvcrRef }}</span>
                   <UiCopyButton
-                    v-if="!privacyMode"
                     :value="entry.acctSvcrRef"
                     label="Copy bank reference"
                     class="size-5"
@@ -440,13 +568,8 @@ const isoRefsList = computed(() => {
               <div v-if="entry.uetr" class="grid grid-cols-[76px_1fr] items-center gap-2">
                 <dt class="text-ink-muted">UETR</dt>
                 <dd class="flex items-center gap-1 font-mono text-[11px] text-ink">
-                  <span class="break-all">{{ displayText(entry.uetr) }}</span>
-                  <UiCopyButton
-                    v-if="!privacyMode"
-                    :value="entry.uetr"
-                    label="Copy UETR"
-                    class="size-5"
-                  />
+                  <span class="break-all">{{ entry.uetr }}</span>
+                  <UiCopyButton :value="entry.uetr" label="Copy UETR" class="size-5" />
                 </dd>
               </div>
             </dl>
@@ -465,7 +588,7 @@ const isoRefsList = computed(() => {
               >
                 <div class="min-w-0">
                   <div class="truncate font-semibold text-ink">
-                    {{ displayText(tx.counterparty?.name ?? 'Unknown party') }}
+                    {{ tx.counterparty?.name ?? 'Unknown party' }}
                   </div>
                   <div
                     v-if="tx.counterparty?.iban"
@@ -477,7 +600,7 @@ const isoRefsList = computed(() => {
                     v-if="tx.references.endToEndId"
                     class="truncate font-mono text-[10px] text-ink-muted"
                   >
-                    {{ displayText(tx.references.endToEndId) }}
+                    {{ tx.references.endToEndId }}
                   </div>
                 </div>
                 <div class="shrink-0 font-mono font-semibold text-ink tabular-nums">
@@ -499,25 +622,20 @@ const isoRefsList = computed(() => {
               <dd class="mt-0.5 flex items-start justify-between gap-2">
                 <div class="min-w-0">
                   <div class="break-all font-mono text-xs font-medium text-ink">
-                    {{ displayText(row.value) }}
+                    {{ row.value }}
                   </div>
                   <div v-if="row.note" class="mt-0.5 text-[11px] text-ink-muted">
                     {{ row.note }}
                   </div>
                 </div>
-                <UiCopyButton
-                  v-if="!privacyMode"
-                  :value="row.value"
-                  :label="`Copy ${row.label}`"
-                  class="size-6"
-                />
+                <UiCopyButton :value="row.value" :label="`Copy ${row.label}`" class="size-6" />
               </dd>
             </div>
           </dl>
         </div>
 
         <!-- Raw XML Tab -->
-        <RawXmlViewer v-else :raw-xml="entry.rawXml" :privacy-mode="privacyMode" />
+        <RawXmlViewer v-else :raw-xml="entry.rawXml" />
       </div>
     </template>
   </div>

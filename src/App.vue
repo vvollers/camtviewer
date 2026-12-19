@@ -10,8 +10,15 @@ import WorkspaceHeader from '@/features/statement/WorkspaceHeader.vue';
 import EmptyUploadState from '@/features/upload/EmptyUploadState.vue';
 import ParseStatusBanners from '@/features/upload/ParseStatusBanners.vue';
 import { useStatementsStore } from '@/stores/statements';
+import { downloadXmlFile } from '@/utils/download';
 
 const store = useStatementsStore();
+
+function handleExportTaggedXml(): void {
+  const exported = store.buildActiveTaggedXml();
+  if (!exported) return;
+  downloadXmlFile(exported.xml, exported.fileName);
+}
 const { isDark, toggleDark } = useThemeMode();
 const isWideDesktop = useMediaQuery('(min-width: 1120px)');
 
@@ -47,6 +54,10 @@ function stepEntry(delta: -1 | 1): void {
 }
 
 function handleGlobalEscape(event: KeyboardEvent): void {
+  if (event.defaultPrevented) return;
+  if (event.key === 'Escape' && document.querySelector('[role="dialog"]')) {
+    return;
+  }
   if (event.key === 'Escape' && store.selectedEntryId) {
     store.selectEntry(null);
   }
@@ -81,16 +92,15 @@ onBeforeUnmount(() => {
       :active-statement-id="store.activeStatement?.id ?? null"
       :has-loaded-files="store.hasLoadedFiles"
       :is-parsing="store.isParsing"
-      :privacy-mode="store.privacyMode"
       :persist-locally="store.persistLocally"
       :storage-available="store.storageAvailable"
       :is-dark="isDark"
       @files-selected="store.loadFiles"
       @select-statement="store.selectStatement"
       @remove-file="store.removeFile"
-      @toggle-privacy="store.togglePrivacyMode"
       @toggle-persist="store.setPersistLocally(!store.persistLocally)"
       @toggle-theme="toggleDark()"
+      @export-xml="handleExportTaggedXml"
       @clear-session="store.clearSession"
     />
 
@@ -113,7 +123,6 @@ onBeforeUnmount(() => {
         <ReconciliationRibbon
           :statement="store.activeStatement"
           :schema-version="store.activeFile?.document.schemaVersion ?? 'unknown'"
-          :privacy-mode="store.privacyMode"
         />
 
         <div class="flex min-h-0 flex-1 overflow-hidden">
@@ -122,10 +131,10 @@ onBeforeUnmount(() => {
             :selected-entry-id="store.selectedEntryId"
             :available-years="store.availableYears"
             :active-year="store.activeYear"
-            :privacy-mode="store.privacyMode"
             :is-dark="isDark"
             @select-entry="store.selectEntry"
             @select-year="store.selectYear"
+            @export-xml="handleExportTaggedXml"
           />
 
           <!-- Wide Desktop Docked Transaction Inspector -->
@@ -136,7 +145,6 @@ onBeforeUnmount(() => {
           >
             <EntryInspector
               :entry="store.selectedEntry"
-              :privacy-mode="store.privacyMode"
               :can-step-prev="canStepPrev"
               :can-step-next="canStepNext"
               :show-close-button="Boolean(store.selectedEntry)"
@@ -155,7 +163,6 @@ onBeforeUnmount(() => {
           >
             <EntryInspector
               :entry="store.selectedEntry"
-              :privacy-mode="store.privacyMode"
               :can-step-prev="canStepPrev"
               :can-step-next="canStepNext"
               :show-close-button="true"

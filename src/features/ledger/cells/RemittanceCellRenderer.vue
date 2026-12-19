@@ -1,32 +1,20 @@
 <script setup lang="ts">
 import type { ICellRendererParams } from 'ag-grid-enterprise';
 import { computed } from 'vue';
-import type { LedgerGridContext, LedgerRow } from '../types';
+import type { LedgerRow } from '../types';
 
 const props = defineProps<{
   params: ICellRendererParams<LedgerRow>;
 }>();
 
-const isPrivacy = computed(() => Boolean((props.params.context as LedgerGridContext)?.privacyMode));
+const text = computed(() => props.params.data?.primaryRemittance ?? '');
 
-const text = computed(() => {
-  const data = props.params.data;
-  if (!data) return '';
-  if (isPrivacy.value) return 'Redacted remittance reference';
-  return data.primaryRemittance;
-});
-
-const structuredRef = computed(() => {
-  const data = props.params.data;
-  if (!data || !data.structuredRef) return '';
-  if (isPrivacy.value) return 'RF••••••';
-  return data.structuredRef;
-});
+const structuredRef = computed(() => props.params.data?.structuredRef ?? '');
 </script>
 
 <template>
   <div v-if="params.data" class="flex h-full min-w-0 items-center gap-2">
-    <span class="truncate text-[13px] text-ink-secondary" :title="isPrivacy ? undefined : text">
+    <span class="truncate text-[13px] text-ink-secondary" :title="text">
       {{ text }}
     </span>
     <span

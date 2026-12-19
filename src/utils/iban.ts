@@ -10,19 +10,6 @@ export function formatIban(iban: string): string {
   return clean.replace(/(.{4})(?=.)/g, '$1 ');
 }
 
-/** Masks the middle of an IBAN (`NL91 •••• •••• ••43 00`) for Privacy / Redact Mode. */
-export function redactIban(iban: string): string {
-  const clean = normalizeIban(iban);
-  if (clean.length <= 8) {
-    return '•••• ••••';
-  }
-  const head = clean.slice(0, 4);
-  const tail = clean.slice(-4);
-  const middleLen = clean.length - 8;
-  const masked = `${head}${'•'.repeat(middleLen)}${tail}`;
-  return masked.replace(/(.{4})(?=.)/g, '$1 ');
-}
-
 /** Short IBAN tail preview for compact header dropdown (`NL91···4300`). */
 export function formatIbanShort(iban: string): string {
   const clean = normalizeIban(iban);

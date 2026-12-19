@@ -1,17 +1,16 @@
 import type { ColDef, ISetFilterParams, ValueFormatterParams } from 'ag-grid-enterprise';
 import { compareMoney, formatMoneyEu } from '@/domain/camt053';
-import { formatIban, redactIban } from '@/utils/iban';
+import { formatIban } from '@/utils/iban';
 import AmountCellRenderer from './cells/AmountCellRenderer.vue';
 import CategoryCellRenderer from './cells/CategoryCellRenderer.vue';
 import CounterpartyCellRenderer from './cells/CounterpartyCellRenderer.vue';
 import RemittanceCellRenderer from './cells/RemittanceCellRenderer.vue';
 import StatusCellRenderer from './cells/StatusCellRenderer.vue';
+import TagsCellRenderer from './cells/TagsCellRenderer.vue';
 import { isExactAggResult } from './exactAgg';
 import type { LedgerGridContext, LedgerRow } from './types';
 
 function formatExportAmount(params: ValueFormatterParams<LedgerRow>): string {
-  const ctx = params.context as LedgerGridContext | undefined;
-  if (ctx?.privacyMode) return '••••,••';
   if (isExactAggResult(params.value)) {
     return formatMoneyEu(params.value.money, {
       showSign: 'always',
@@ -30,8 +29,6 @@ function formatExportAmount(params: ValueFormatterParams<LedgerRow>): string {
 }
 
 function formatUnsignedExport(params: ValueFormatterParams<LedgerRow>): string {
-  const ctx = params.context as LedgerGridContext | undefined;
-  if (ctx?.privacyMode) return '••••,••';
   if (isExactAggResult(params.value)) {
     return formatMoneyEu(params.value.money, {
       showSign: 'never',
@@ -44,18 +41,9 @@ function formatUnsignedExport(params: ValueFormatterParams<LedgerRow>): string {
   return params.value != null ? String(params.value) : '';
 }
 
-function formatPrivacyIban(params: ValueFormatterParams<LedgerRow>): string {
+function formatIbanCell(params: ValueFormatterParams<LedgerRow>): string {
   const raw = typeof params.value === 'string' ? params.value : '';
-  if (!raw) return '';
-  const ctx = params.context as LedgerGridContext | undefined;
-  return ctx?.privacyMode ? redactIban(raw) : formatIban(raw);
-}
-
-function formatPrivacyText(params: ValueFormatterParams<LedgerRow>): string {
-  const raw = typeof params.value === 'string' ? params.value : '';
-  if (!raw) return '';
-  const ctx = params.context as LedgerGridContext | undefined;
-  return ctx?.privacyMode ? '••••••' : raw;
+  return raw ? formatIban(raw) : '';
 }
 
 export function buildLedgerColumnDefs(currency: string): ColDef<LedgerRow>[] {
@@ -64,8 +52,8 @@ export function buildLedgerColumnDefs(currency: string): ColDef<LedgerRow>[] {
       colId: 'bookingDate',
       field: 'bookingDate',
       headerName: 'Date',
-      width: 124,
-      minWidth: 112,
+      width: 112,
+      minWidth: 102,
       sort: 'desc',
       enableRowGroup: true,
       chartDataType: 'category',
@@ -86,8 +74,8 @@ export function buildLedgerColumnDefs(currency: string): ColDef<LedgerRow>[] {
       colId: 'counterpartyName',
       field: 'counterpartyName',
       headerName: 'Counterparty',
-      minWidth: 210,
-      flex: 1.15,
+      minWidth: 165,
+      flex: 1.1,
       enableRowGroup: true,
       chartDataType: 'category',
       cellRenderer: 'agGroupCellRenderer',
@@ -96,45 +84,90 @@ export function buildLedgerColumnDefs(currency: string): ColDef<LedgerRow>[] {
         suppressCount: true,
       },
       filter: 'agMultiColumnFilter',
-      valueFormatter: formatPrivacyText,
     },
     {
       colId: 'primaryRemittance',
       field: 'primaryRemittance',
       headerName: 'Remittance / Description',
-      minWidth: 240,
-      flex: 1.65,
+      minWidth: 165,
+      flex: 1.35,
       cellRenderer: RemittanceCellRenderer,
       filter: 'agTextColumnFilter',
-      valueFormatter: formatPrivacyText,
     },
     {
       colId: 'categoryLabel',
       field: 'categoryLabel',
       headerName: 'Category',
-      width: 195,
-      minWidth: 165,
+      width: 148,
+      minWidth: 125,
       enableRowGroup: true,
       chartDataType: 'category',
       cellRenderer: CategoryCellRenderer,
       filter: 'agMultiColumnFilter',
     },
     {
+      colId: 'tags',
+      headerName: 'Tags',
+      width: 156,
+      minWidth: 125,
+      enableRowGroup: true,
+      sortable: false,
+      cellRenderer: TagsCellRenderer,
+      valueGetter: (params) => {
+        if (!params.data) return [];
+        const ctx = params.context as LedgerGridContext | undefined;
+        return ctx?.getEntryTagNames(params.data.fingerprint) ?? [];
+      },
+      filter: 'agSetColumnFilter',
+      valueFormatter: (params) => {
+        if (Array.isArray(params.value)) {
+          return params.value.join(', ');
+        }
+        return params.value != null ? String(params.value) : '';
+      },
+    },
+    {
       colId: 'status',
       field: 'status',
       headerName: 'Status',
-      width: 145,
-      minWidth: 125,
+      width: 140,
+      minWidth: 112,
       enableRowGroup: true,
       cellRenderer: StatusCellRenderer,
       filter: 'agSetColumnFilter',
+      filterValueGetter: (params) => {
+        const row = params.data;
+        if (!row) return [];
+        const tokens: string[] = [];
+        if (row.status) tokens.push(row.status);
+        if (row.isBatch) tokens.push('Batch');
+        if (row.isReversal) tokens.push('Reversal');
+        return tokens;
+      },
+      getQuickFilterText: (params) => {
+        const row = params.data;
+        if (!row) return '';
+        const parts = [row.status];
+        if (row.isBatch) parts.push('Batch');
+        if (row.isReversal) parts.push('Reversal');
+        return parts.filter(Boolean).join(' ');
+      },
+      valueFormatter: (params) => {
+        const row = params.data;
+        if (!row) return params.value != null ? String(params.value) : '';
+        const parts = [row.status];
+        if (row.isBatch) parts.push(`Batch (${row.batchCount})`);
+        if (row.isReversal) parts.push('Reversal');
+        return parts.filter(Boolean).join(', ');
+      },
     },
     {
       colId: 'signedNumber',
       field: 'signedNumber',
       headerName: `Amount (${currency})`,
-      width: 150,
-      minWidth: 132,
+      width: 136,
+      minWidth: 122,
+      pinned: 'right',
       type: 'rightAligned',
       headerClass: 'ag-right-aligned-header',
       cellRenderer: AmountCellRenderer,
@@ -233,7 +266,7 @@ export function buildLedgerColumnDefs(currency: string): ColDef<LedgerRow>[] {
       hide: true,
       cellClass: 'font-mono text-xs',
       filter: 'agTextColumnFilter',
-      valueFormatter: formatPrivacyIban,
+      valueFormatter: formatIbanCell,
     },
     {
       colId: 'counterpartyBic',
@@ -252,7 +285,6 @@ export function buildLedgerColumnDefs(currency: string): ColDef<LedgerRow>[] {
       hide: true,
       cellClass: 'font-mono text-xs',
       filter: 'agTextColumnFilter',
-      valueFormatter: formatPrivacyText,
     },
     {
       colId: 'endToEndId',
@@ -262,7 +294,6 @@ export function buildLedgerColumnDefs(currency: string): ColDef<LedgerRow>[] {
       hide: true,
       cellClass: 'font-mono text-xs',
       filter: 'agTextColumnFilter',
-      valueFormatter: formatPrivacyText,
     },
     {
       colId: 'uetr',
@@ -272,7 +303,6 @@ export function buildLedgerColumnDefs(currency: string): ColDef<LedgerRow>[] {
       hide: true,
       cellClass: 'font-mono text-xs',
       filter: 'agTextColumnFilter',
-      valueFormatter: formatPrivacyText,
     },
     {
       colId: 'mandateId',
@@ -282,7 +312,6 @@ export function buildLedgerColumnDefs(currency: string): ColDef<LedgerRow>[] {
       hide: true,
       cellClass: 'font-mono text-xs',
       filter: 'agTextColumnFilter',
-      valueFormatter: formatPrivacyText,
     },
     {
       colId: 'entryRef',
@@ -327,7 +356,6 @@ export function buildLedgerColumnDefs(currency: string): ColDef<LedgerRow>[] {
       width: 260,
       hide: true,
       filter: 'agTextColumnFilter',
-      valueFormatter: formatPrivacyText,
     },
   ];
 }

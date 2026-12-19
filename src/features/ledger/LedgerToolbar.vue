@@ -7,10 +7,12 @@ import {
   Download,
   Filter,
   Layers,
+  PanelLeft,
   RotateCcw,
   Search,
   SlidersHorizontal,
   Sparkles,
+  Tag,
   X,
 } from '@lucide/vue';
 import { onClickOutside } from '@vueuse/core';
@@ -39,7 +41,9 @@ defineProps<{
   findText: string;
   findMatchLabel: string;
   hasActiveFilters: boolean;
-  privacyMode: boolean;
+  tagRailOpen: boolean;
+  activeTagFilterCount: number;
+  filteredCount: number;
 }>();
 
 const emit = defineEmits<{
@@ -49,6 +53,8 @@ const emit = defineEmits<{
   selectGroupPreset: [preset: GroupPresetId];
   expandAllGroups: [];
   collapseAllGroups: [];
+  toggleTagRail: [];
+  openTagFiltered: [];
   toggleFloatingFilters: [];
   toggleAdvancedFilter: [];
   toggleFind: [];
@@ -82,6 +88,7 @@ const groupOptions: ReadonlyArray<{ id: GroupPresetId; label: string }> = [
   { id: 'year-month', label: 'Year → Month' },
   { id: 'counterparty', label: 'Counterparty' },
   { id: 'category', label: 'Category (BkTxCd)' },
+  { id: 'tags', label: 'Tags' },
   { id: 'direction', label: 'Direction (Credit / Debit)' },
 ];
 
@@ -106,8 +113,26 @@ defineExpose({ focusQuickFilter, focusFindInput });
 <template>
   <div class="border-b border-border bg-surface px-4 py-2">
     <div class="flex flex-wrap items-center justify-between gap-2">
-      <!-- Left: Quick Filter + Pills -->
+      <!-- Left: Tag Rail Toggle + Quick Filter + Pills -->
       <div class="flex flex-wrap items-center gap-2">
+        <UiButton
+          variant="secondary"
+          size="xs"
+          :active="tagRailOpen || activeTagFilterCount > 0"
+          :aria-pressed="tagRailOpen"
+          title="Toggle Tags sidebar (Shift+T)"
+          @click="emit('toggleTagRail')"
+        >
+          <PanelLeft class="size-3.5" :stroke-width="1.75" aria-hidden="true" />
+          <span>Tags</span>
+          <span
+            v-if="activeTagFilterCount > 0"
+            class="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-accent px-1 font-mono text-[10px] font-semibold text-white dark:text-slate-950"
+          >
+            {{ activeTagFilterCount }}
+          </span>
+        </UiButton>
+
         <div class="relative flex items-center">
           <Search
             class="pointer-events-none absolute left-2.5 size-3.5 text-ink-muted"
@@ -240,8 +265,29 @@ defineExpose({ focusQuickFilter, focusFindInput });
         </UiButton>
       </div>
 
-      <!-- Right: Find, Filter Modes, Group By, Charts, Export -->
+      <!-- Right: Tag Filtered, Find, Filter Modes, Group By, Charts, Export -->
       <div class="flex flex-wrap items-center gap-1.5">
+        <UiButton
+          variant="secondary"
+          size="xs"
+          :disabled="filteredCount === 0"
+          :title="
+            hasActiveFilters
+              ? `Add or remove tags on all ${filteredCount} filtered records (T)`
+              : 'Open Tag Command Palette (T)'
+          "
+          @click="emit('openTagFiltered')"
+        >
+          <Tag class="size-3.5 text-accent" :stroke-width="1.75" aria-hidden="true" />
+          <span class="tabular-nums">
+            {{ hasActiveFilters ? `Tag ${filteredCount} filtered` : 'Tag' }}
+          </span>
+          <kbd
+            class="hidden rounded border border-border bg-surface-subtle px-1 font-mono text-[10px] text-ink-muted xl:inline"
+          >
+            T
+          </kbd>
+        </UiButton>
         <UiButton
           variant="secondary"
           size="xs"
@@ -345,10 +391,7 @@ defineExpose({ focusQuickFilter, focusFindInput });
           <UiButton
             variant="secondary"
             size="xs"
-            :disabled="privacyMode"
-            :title="
-              privacyMode ? 'Charts disabled while Redact Mode is active' : 'Open Integrated Chart'
-            "
+            title="Open Integrated Chart"
             :aria-expanded="chartMenuOpen"
             aria-haspopup="menu"
             @click="chartMenuOpen = !chartMenuOpen"

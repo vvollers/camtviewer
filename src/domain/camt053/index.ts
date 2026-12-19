@@ -1,5 +1,7 @@
 export * from './bkTxCd';
+export * from './embeddedTags';
 export * from './encoding';
+export * from './fingerprint';
 export * from './money';
 export * from './parser';
 export * from './reconcile';

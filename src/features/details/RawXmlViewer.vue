@@ -1,11 +1,9 @@
 <script setup lang="ts">
-import { EyeOff } from '@lucide/vue';
 import { computed } from 'vue';
 import UiCopyButton from '@/components/ui/UiCopyButton.vue';
 
 const props = defineProps<{
   rawXml: string;
-  privacyMode: boolean;
 }>();
 
 function prettyFormatXml(xml: string): string {
@@ -52,20 +50,10 @@ const prettyXml = computed(() => prettyFormatXml(props.rawXml));
       <span class="text-[11px] font-semibold tracking-wide text-ink-muted uppercase">
         Raw &lt;Ntry&gt; XML
       </span>
-      <UiCopyButton v-if="!privacyMode && prettyXml" :value="prettyXml" label="Copy raw Ntry XML" />
-    </div>
-
-    <div
-      v-if="privacyMode"
-      class="flex flex-col items-center justify-center rounded-md border border-warning-border bg-warning-soft/60 px-4 py-8 text-center text-xs text-ink-secondary"
-    >
-      <EyeOff class="mb-2 size-5 text-warning" :stroke-width="1.75" aria-hidden="true" />
-      <p class="font-medium text-ink">Raw XML hidden in Redact Mode</p>
-      <p class="mt-1 text-ink-muted">Disable Redact Mode in the top bar to inspect raw XML.</p>
+      <UiCopyButton v-if="prettyXml" :value="prettyXml" label="Copy raw Ntry XML" />
     </div>
 
     <pre
-      v-else
       class="max-h-[520px] overflow-auto rounded-md border border-border bg-surface-subtle/70 p-3 font-mono text-[11px] leading-relaxed text-ink-secondary select-text"
     ><code>{{ prettyXml }}</code></pre>
   </div>

@@ -12,7 +12,6 @@ const props = defineProps<{
 const displayedRows = ref(0);
 const bookedCount = ref(0);
 const pendingCount = ref(0);
-const privacyRedacted = ref(false);
 const rangeSummary = ref<RangeExactSummary>({
   cellCount: 0,
   monetaryCount: 0,
@@ -20,8 +19,9 @@ const rangeSummary = ref<RangeExactSummary>({
   mixedCurrencies: false,
 });
 
-function refresh(): void {
+function refreshCounts(): void {
   const api = props.params.api;
+  if (!api || api.isDestroyed()) return;
   const ctx = props.params.context as LedgerGridContext | undefined;
   let leafCount = 0;
   api.forEachNodeAfterFilter((node) => {
@@ -32,8 +32,17 @@ function refresh(): void {
   displayedRows.value = leafCount;
   bookedCount.value = ctx?.bookedCount ?? 0;
   pendingCount.value = ctx?.pendingCount ?? 0;
-  privacyRedacted.value = Boolean(ctx?.privacyMode);
+}
+
+function refreshRange(): void {
+  const api = props.params.api;
+  if (!api || api.isDestroyed()) return;
   rangeSummary.value = sumSelectedRangesExact(api);
+}
+
+function refresh(): void {
+  refreshCounts();
+  refreshRange();
 }
 
 defineExpose({ refresh });
@@ -41,24 +50,23 @@ defineExpose({ refresh });
 onMounted(() => {
   refresh();
   const api = props.params.api;
-  api.addEventListener('modelUpdated', refresh);
-  api.addEventListener('rowDataUpdated', refresh);
-  api.addEventListener('cellSelectionChanged', refresh);
+  api.addEventListener('modelUpdated', refreshCounts);
+  api.addEventListener('rowDataUpdated', refreshCounts);
+  api.addEventListener('cellSelectionChanged', refreshRange);
 });
 
 onBeforeUnmount(() => {
   const api = props.params.api;
   if (!api.isDestroyed()) {
-    api.removeEventListener('modelUpdated', refresh);
-    api.removeEventListener('rowDataUpdated', refresh);
-    api.removeEventListener('cellSelectionChanged', refresh);
+    api.removeEventListener('modelUpdated', refreshCounts);
+    api.removeEventListener('rowDataUpdated', refreshCounts);
+    api.removeEventListener('cellSelectionChanged', refreshRange);
   }
 });
 
 function formattedRangeSum(): string {
   const s = rangeSummary.value;
   if (!s.sum) return '';
-  if (privacyRedacted.value) return `••••,•• ${s.sum.currency}`;
   return formatMoneyEu(s.sum, { showSign: 'always', showCurrency: true });
 }
 </script>

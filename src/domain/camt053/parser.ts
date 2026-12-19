@@ -1,5 +1,7 @@
 import { resolveBankTransactionCode } from './bkTxCd';
+import { parseEmbeddedTagsFromBkToCstmrStmt } from './embeddedTags';
 import { decodeXmlBuffer } from './encoding';
+import { assignEntryFingerprints } from './fingerprint';
 import { parseMoney, zeroMoney, type MoneyAmount } from './money';
 import { reconcileStatement } from './reconcile';
 import { parseRemittanceTags } from './remittanceTags';
@@ -495,6 +497,7 @@ function parseEntry(
 
   return Object.freeze({
     id,
+    fingerprint: '',
     index,
     entryRef,
     acctSvcrRef,
@@ -643,10 +646,11 @@ function parseStatement(
   );
 
   const ntryEls = childElements(stmtEl, 'Ntry');
-  const entries: CamtEntry[] = [];
+  const parsedEntries: CamtEntry[] = [];
   for (let i = 0; i < ntryEls.length; i += 1) {
-    entries.push(parseEntry(ntryEls[i]!, id, i, currency, warnings));
+    parsedEntries.push(parseEntry(ntryEls[i]!, id, i, currency, warnings));
   }
+  const entries = assignEntryFingerprints(account, statementId, parsedEntries);
 
   const reconciliation = reconcileStatement(balances, entries, currency, transactionsSummary);
 
@@ -806,6 +810,7 @@ export function parseCamt053Xml(
   const statements = stmtEls.map((stmtEl, idx) =>
     parseStatement(stmtEl, fileIdPrefix, idx, warnings),
   );
+  const embeddedTags = parseEmbeddedTagsFromBkToCstmrStmt(bkToCstmrStmt);
 
   return Object.freeze({
     fileName,
@@ -815,6 +820,7 @@ export function parseCamt053Xml(
     groupHeader,
     statements: Object.freeze(statements),
     warnings: Object.freeze(warnings),
+    embeddedTags,
   });
 }
 

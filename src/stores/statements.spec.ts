@@ -2,6 +2,7 @@ import { createPinia, setActivePinia } from 'pinia';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CamtFileStorage, StoredCamtFile } from '@/utils/indexedDb';
 import { setStatementsStorageForTesting, useStatementsStore } from './statements';
+import { useTagsStore } from './tags';
 
 import v02Basic from '../../tests/fixtures/camt053/camt053-v02-basic.xml?raw';
 import v02Multi from '../../tests/fixtures/camt053/camt053-v02-multi-stmt-mismatch.xml?raw';
@@ -112,7 +113,7 @@ describe('useStatementsStore', () => {
     expect(mem.records.size).toBe(0);
   });
 
-  it('supports year selection across active statement and cross-statement jumps, plus privacy toggle and errors', async () => {
+  it('supports year selection across active statement and cross-statement jumps, plus error handling', async () => {
     const store = useStatementsStore();
     await store.loadSampleFixture();
     store.selectYear('2025');
@@ -127,10 +128,6 @@ describe('useStatementsStore', () => {
     store.dismissErrors();
     expect(store.parseErrors).toHaveLength(0);
 
-    expect(store.privacyMode).toBe(false);
-    store.togglePrivacyMode();
-    expect(store.privacyMode).toBe(true);
-
     const firstEntryId = store.activeStatement!.entries[0]!.id;
     store.selectEntry(firstEntryId);
     expect(store.selectedEntry?.id).toBe(firstEntryId);
@@ -138,5 +135,33 @@ describe('useStatementsStore', () => {
     const fileId = store.files[0]!.id;
     await store.removeFile(fileId);
     expect(store.hasLoadedFiles).toBe(false);
+  });
+
+  it('exports active CAMT XML with embedded tags and automatically restores tags when uploaded into a clean session', async () => {
+    const statementsStore = useStatementsStore();
+    const tagsStore = useTagsStore();
+
+    await statementsStore.loadSampleFixture();
+    const entry0 = statementsStore.activeStatement!.entries[0]!;
+    const vat = tagsStore.createTag('VAT', 'amber')!;
+    const office = tagsStore.createTag('Office', 'emerald')!;
+    tagsStore.addTagsToEntries([entry0.fingerprint], [vat.id, office.id]);
+
+    const exported = statementsStore.buildActiveTaggedXml();
+    expect(exported).not.toBeNull();
+    expect(exported!.fileName).toBe('camt053-v08-multi-year-tagged.xml');
+    expect(exported!.xml).toContain('urn:camtviewer:tags:v1');
+
+    // Wipe session and local tags completely (simulating a fresh browser)
+    await statementsStore.clearSession();
+    tagsStore.clearAllTags();
+    localStorage.clear();
+    expect(tagsStore.tagList).toHaveLength(0);
+
+    // Upload the exported tagged XML file
+    await statementsStore.loadFiles([makeXmlFile(exported!.xml, exported!.fileName)]);
+    expect(statementsStore.activeStatement).toBeDefined();
+    expect(tagsStore.tagList.map((t) => t.name)).toEqual(['Office', 'VAT']);
+    expect(tagsStore.getEntryTagNames(entry0.fingerprint)).toEqual(['Office', 'VAT']);
   });
 });

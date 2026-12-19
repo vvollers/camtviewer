@@ -46,7 +46,7 @@ test.describe('CAMT.053 Statement Viewer E2E', () => {
     expect(errors).toEqual([]);
   });
 
-  test('loads sample statement, exercises AG Grid Enterprise features, Inspector, Privacy Redact, and light/dark WCAG AA', async ({
+  test('loads sample statement, exercises AG Grid Enterprise features, Inspector, and light/dark WCAG AA', async ({
     page,
   }) => {
     const pageErrors: string[] = [];
@@ -101,6 +101,25 @@ test.describe('CAMT.053 Statement Viewer E2E', () => {
     await findInput.fill('Northwind');
     await expect(page.getByText(/\d+ \/ \d+/)).toBeVisible();
     await page.getByRole('button', { name: 'Close in-grid find bar' }).click();
+
+    // 4b. Status column Set Filter includes BOOK, PDNG, Batch, and Reversal
+    await page.getByRole('button', { name: 'Open Status Filter Menu' }).click();
+    const filterPopup = page.locator('.ag-popup .ag-set-filter-list');
+    await expect(filterPopup.getByText('BOOK', { exact: true })).toBeVisible();
+    await expect(filterPopup.getByText('PDNG', { exact: true })).toBeVisible();
+    await expect(filterPopup.getByText('Batch', { exact: true })).toBeVisible();
+    await expect(filterPopup.getByText('Reversal', { exact: true })).toBeVisible();
+
+    // Uncheck Select All, then check only Reversal -> only reversal entry shown
+    await filterPopup.getByText('(Select All)', { exact: true }).click();
+    await filterPopup.getByText('Reversal', { exact: true }).click();
+    await page.keyboard.press('Escape');
+
+    const statusGrid = page.getByRole('treegrid');
+    await expect(statusGrid.getByText('Example Supplier NV').first()).toBeVisible();
+    await expect(statusGrid.getByText('Northwind Trading BV')).toHaveCount(0);
+    await page.getByRole('button', { name: 'Clear filters' }).click();
+    await expect(statusGrid.getByText('Northwind Trading BV').first()).toBeVisible();
 
     // 5. Advanced Filter bar toggle
     await page.getByRole('button', { name: /Advanced/i }).click();
@@ -164,14 +183,167 @@ test.describe('CAMT.053 Statement Viewer E2E', () => {
     await page.getByRole('button', { name: /Switch to light mode/i }).click();
     await page.locator('.ag-group-expanded:not(.ag-hidden)').first().click();
 
-    // 10. Privacy Redact Mode
-    await page.getByRole('button', { name: /Redact: Off/i }).click();
-    await expect(page.getByText('Redacted Account').first()).toBeVisible();
-    await expect(page.getByText('NL91 •••• •••• ••43 00')).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Charts', exact: true })).toBeDisabled();
-    await inspector.getByRole('tab', { name: 'Raw XML' }).click();
-    await expect(inspector.getByText('Raw XML hidden in Redact Mode')).toBeVisible();
-    await page.getByRole('button', { name: /Redact: On/i }).click();
+    // Confirm Privacy Redact toggle is completely removed
+    await expect(page.getByRole('button', { name: /Redact/i })).toHaveCount(0);
+
+    expect(pageErrors).toEqual([]);
+  });
+
+  test('supports single, bulk selection, bulk filtered tagging, keyboard palette (T), Left Tag Rail filters, Undo, and localStorage reload survival', async ({
+    page,
+  }) => {
+    const pageErrors: string[] = [];
+    page.on('pageerror', (err) => pageErrors.push(err.message));
+
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('/');
+    await page.evaluate(() => localStorage.clear());
+    await page.reload();
+
+    await page.getByRole('button', { name: 'Load Sample Statement' }).click();
+    await expect(page.getByText('Northwind Trading BV').first()).toBeVisible();
+
+    const tagRail = page.getByRole('complementary', { name: 'Tags filter and management' });
+    await expect(tagRail).toBeVisible();
+
+    // 1. Create a tag via Left Tag Rail
+    await tagRail.getByRole('button', { name: 'New' }).click();
+    await tagRail.getByLabel('New tag name').fill('VAT');
+    await tagRail.getByRole('button', { name: 'Create' }).click();
+    await expect(tagRail.getByRole('button', { name: 'VAT', exact: true })).toBeVisible();
+
+    // 2a. Single-record tagging via inline '+' button inside the Tags column cell
+    const rowAddBtn = page.locator('[data-tag-action="edit-row-tags"]').first();
+    await rowAddBtn.click();
+    const inlinePalette = page.getByRole('dialog', { name: 'Tag Records' });
+    await expect(inlinePalette).toBeVisible();
+    await expect(inlinePalette.getByRole('tab', { name: /Focused \(1\)/ })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    await inlinePalette.getByRole('button', { name: 'Close tag palette' }).click();
+    await expect(inlinePalette).toHaveCount(0);
+
+    // 2b. Single-record tagging via Transaction Inspector
+    await page.getByText('Northwind Trading BV').first().click();
+    const inspector = page.getByRole('complementary', { name: 'Transaction Inspector' });
+    await inspector.getByRole('button', { name: 'Add tag' }).click();
+    await inspector.getByRole('button', { name: /VAT/ }).click();
+    await expect(inspector.getByRole('button', { name: 'Remove tag VAT' })).toBeVisible();
+
+    // Close inspector popover by clicking outside
+    await page.getByRole('heading', { name: 'Acme BV Operating Account' }).click();
+
+    // 3. Multi-row checkbox selection -> Floating Bulk Bar (+ Add tag & - Remove tag)
+    const checkboxes = page.locator('.ag-selection-checkbox input[type="checkbox"]');
+    await checkboxes.nth(0).click();
+    await checkboxes.nth(1).click();
+
+    const bulkBar = page.getByRole('region', { name: 'Bulk tag actions for selected records' });
+    await expect(bulkBar).toBeVisible();
+    await expect(bulkBar.getByText('2 selected')).toBeVisible();
+
+    await bulkBar.getByRole('button', { name: 'Add tag' }).click();
+    await bulkBar.getByLabel('Search or create tag to add').fill('Reviewed');
+    await bulkBar.getByLabel('Search or create tag to add').press('Enter');
+    const toast = page.getByRole('status', { name: 'Tag action notification' });
+    await expect(toast).toContainText('Reviewed');
+
+    // Audit WCAG AA with Tag Rail + Floating Bulk Bar visible
+    await expectZeroA11yViolations(page, 'tagging workspace with bulk bar (light)');
+
+    // Remove tag via Floating Bulk Bar -> Undo via toast
+    await bulkBar.getByRole('button', { name: 'Remove tag' }).click();
+    await bulkBar.getByRole('button', { name: /Reviewed/ }).click();
+    await expect(toast).toContainText('Removed');
+    await page.getByRole('button', { name: 'Undo' }).click();
+
+    // Clear selection
+    await bulkBar.getByRole('button', { name: 'Clear row selection' }).click();
+    await expect(bulkBar).toHaveCount(0);
+
+    // 4. Filter by Credits -> open Tag Command Palette via keyboard 'T' -> tag all filtered rows
+    await page.getByRole('button', { name: 'Credits', exact: true }).click();
+    // Click neutral area then press 't' to open Tag Command Palette
+    await page.getByRole('heading', { name: 'Acme BV Operating Account' }).click();
+    await page.keyboard.press('t');
+
+    const palette = page.getByRole('dialog', { name: 'Tag Records' });
+    await expect(palette).toBeVisible();
+    await palette.getByRole('tab', { name: /Filtered/ }).click();
+    await palette.getByLabel('Search existing tags or type a new tag name').fill('Income');
+    await palette.getByLabel('Search existing tags or type a new tag name').press('Enter');
+    await expectZeroA11yViolations(page, 'tag command palette (light)');
+    await palette.getByRole('button', { name: /Apply/ }).click();
+    await expect(palette).toHaveCount(0);
+
+    // Reset quick filter pill to All
+    await page
+      .getByRole('group', { name: 'Quick transaction filters' })
+      .getByRole('button', { name: /^All \(/ })
+      .click();
+
+    // 5. Filter by tag in Left Tag Rail (Income -> only credit rows shown in grid)
+    const gridBody = page.getByRole('treegrid');
+    await tagRail.getByRole('button', { name: 'Income', exact: true }).click();
+    await expect(gridBody.getByText('Northwind Trading BV').first()).toBeVisible();
+    await expect(gridBody.getByText('Example Cloud GmbH')).toHaveCount(0);
+
+    // Switch Match mode to Not (exclude Income -> Example Cloud GmbH appears, Northwind hidden)
+    await tagRail.getByRole('button', { name: 'Not', exact: true }).click();
+    await expect(gridBody.getByText('Example Cloud GmbH').first()).toBeVisible();
+    await expect(gridBody.getByText('Northwind Trading BV')).toHaveCount(0);
+
+    // Clear tag filter
+    await tagRail.getByRole('button', { name: /All transactions/ }).click();
+
+    // 6. Reload page (without IndexedDB Save Local!) -> re-load sample -> verify localStorage tag persistence
+    await page.reload();
+    await page.getByRole('button', { name: 'Load Sample Statement' }).click();
+    await expect(tagRail.getByRole('button', { name: 'VAT', exact: true })).toBeVisible();
+    await expect(tagRail.getByRole('button', { name: 'Income', exact: true })).toBeVisible();
+    await expect(tagRail.getByRole('button', { name: 'Reviewed', exact: true })).toBeVisible();
+
+    await tagRail.getByRole('button', { name: 'Income', exact: true }).click();
+    await expect(page.getByText('Northwind Trading BV').first()).toBeVisible();
+    await expect(page.getByText('Example Cloud GmbH')).toHaveCount(0);
+
+    // 7. Export tagged CAMT.053 XML -> wipe localStorage & reload -> re-upload exported XML -> verify tags restored
+    const [xmlDownload] = await Promise.all([
+      page.waitForEvent('download'),
+      page.getByRole('button', { name: 'Export XML' }).click(),
+    ]);
+    expect(xmlDownload.suggestedFilename()).toBe('camt053-v08-multi-year-tagged.xml');
+    const downloadedPath = await xmlDownload.path();
+    expect(downloadedPath).toBeTruthy();
+
+    await page.evaluate(() => localStorage.clear());
+    await page.reload();
+    await expect(
+      page.getByRole('heading', { name: 'Inspect ISO 20022 CAMT.053 Statements' }),
+    ).toBeVisible();
+
+    await page.locator('input[type="file"]').first().setInputFiles(downloadedPath!);
+    await expect(page.getByRole('heading', { name: 'Acme BV Operating Account' })).toBeVisible();
+    await expect(page.getByRole('status', { name: 'Tag action notification' })).toContainText(
+      /Imported/i,
+    );
+
+    const reloadedTagRail = page.getByRole('complementary', { name: 'Tags filter and management' });
+    await expect(reloadedTagRail.getByRole('button', { name: 'VAT', exact: true })).toBeVisible();
+    await expect(
+      reloadedTagRail.getByRole('button', { name: 'Income', exact: true }),
+    ).toBeVisible();
+    await expect(
+      reloadedTagRail.getByRole('button', { name: 'Reviewed', exact: true }),
+    ).toBeVisible();
+
+    await reloadedTagRail.getByRole('button', { name: 'Income', exact: true }).click();
+    const reloadedGrid = page.getByRole('treegrid');
+    await expect(reloadedGrid.getByText('Northwind Trading BV').first()).toBeVisible();
+    await expect(reloadedGrid.getByText('Example Cloud GmbH')).toHaveCount(0);
+
+    await expectZeroA11yViolations(page, 'workspace after tagged XML import (light)');
 
     expect(pageErrors).toEqual([]);
   });

@@ -5,38 +5,30 @@ import UiBadge from '@/components/ui/UiBadge.vue';
 import UiCopyButton from '@/components/ui/UiCopyButton.vue';
 import { formatMoneyEu, type CamtStatement, type MoneyAmount } from '@/domain/camt053';
 import { formatDateRange } from '@/utils/date';
-import { formatIban, normalizeIban, redactIban } from '@/utils/iban';
+import { formatIban, normalizeIban } from '@/utils/iban';
 
 const props = defineProps<{
   statement: CamtStatement;
   schemaVersion: string;
-  privacyMode: boolean;
 }>();
 
 const rec = computed(() => props.statement.reconciliation);
 
-const displayAccountName = computed(() => {
-  if (props.privacyMode) return 'Redacted Account';
-  return (
+const displayAccountName = computed(
+  () =>
     props.statement.account.name ??
     props.statement.account.ownerName ??
-    `Statement ${props.statement.statementId}`
-  );
-});
+    `Statement ${props.statement.statementId}`,
+);
 
 const displayAccountId = computed(() => {
   const { iban, otherId } = props.statement.account;
-  if (iban) {
-    return props.privacyMode ? redactIban(iban) : formatIban(iban);
-  }
-  if (otherId) {
-    return props.privacyMode ? '•••• ••••' : otherId;
-  }
+  if (iban) return formatIban(iban);
+  if (otherId) return otherId;
   return '';
 });
 
 const copyableAccountId = computed(() => {
-  if (props.privacyMode) return '';
   if (props.statement.account.iban) return normalizeIban(props.statement.account.iban);
   return props.statement.account.otherId ?? '';
 });
@@ -50,12 +42,10 @@ function formatAmount(
   showSign: 'always' | 'negative-only' = 'negative-only',
 ): string {
   if (!amount) return '—';
-  if (props.privacyMode) return `••••,•• ${amount.currency}`;
   return formatMoneyEu(amount, { showSign, showCurrency: true });
 }
 
 function formatDebitTotal(amount: MoneyAmount): string {
-  if (props.privacyMode) return `••••,•• ${amount.currency}`;
   if (amount.minorUnits === 0n)
     return formatMoneyEu(amount, { showSign: 'never', showCurrency: true });
   return `\u2212${formatMoneyEu(amount, { showSign: 'never', showCurrency: true })}`;

@@ -82,6 +82,7 @@ export function toLedgerRows(statement: CamtStatement): readonly LedgerRow[] {
 
       return Object.freeze({
         id: entry.id,
+        fingerprint: entry.fingerprint,
         entry,
         bookingDate,
         bookingDateObj: parseCalendarDate(bookingDate),

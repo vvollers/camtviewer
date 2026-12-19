@@ -2,6 +2,8 @@ import { computed, ref, shallowRef } from 'vue';
 import { defineStore } from 'pinia';
 import {
   CamtParseError,
+  buildTaggedCamt053Xml,
+  buildTaggedExportFileName,
   parseCamt053Buffer,
   type CamtDocument,
   type CamtEntry,
@@ -11,6 +13,7 @@ import {
 } from '@/domain/camt053';
 import { indexedDbStorage, type CamtFileStorage, type StoredCamtFile } from '@/utils/indexedDb';
 import sampleFixtureXml from '../../tests/fixtures/camt053/camt053-v08-multi-year.xml?raw';
+import { useTagsStore } from './tags';
 
 const PERSIST_OPT_IN_KEY = 'camtviewer:persist-opt-in';
 
@@ -100,7 +103,6 @@ export const useStatementsStore = defineStore('statements', () => {
   const activeStatementId = ref<string | null>(null);
   const selectedEntryId = ref<string | null>(null);
   const activeYear = ref<string | null>(null);
-  const privacyMode = ref(false);
   const persistLocally = ref(false);
   const isParsing = ref(false);
   const parseErrors = ref<readonly ParseErrorItem[]>([]);
@@ -193,9 +195,9 @@ export const useStatementsStore = defineStore('statements', () => {
 
   async function ingestBuffers(
     items: readonly { id?: string; fileName: string; buffer: ArrayBuffer; loadedAt?: string }[],
-    options: { persist?: boolean; selectFirstNew?: boolean } = {},
+    options: { persist?: boolean; selectFirstNew?: boolean; importTags?: boolean } = {},
   ): Promise<void> {
-    const { persist = true, selectFirstNew = true } = options;
+    const { persist = true, selectFirstNew = true, importTags = true } = options;
     if (items.length === 0) return;
 
     isParsing.value = true;
@@ -244,6 +246,15 @@ export const useStatementsStore = defineStore('statements', () => {
           activeStatementId.value = first.document.statements[0]?.id ?? null;
           selectedEntryId.value = null;
           activeYear.value = null;
+        }
+
+        if (importTags) {
+          const tagsStore = useTagsStore();
+          for (const loaded of newlyLoaded) {
+            if (loaded.document.embeddedTags) {
+              tagsStore.importEmbeddedTags(loaded.document);
+            }
+          }
         }
 
         // Invariant (ADR-0004): write to IndexedDB ONLY when explicitly opted in.
@@ -312,10 +323,6 @@ export const useStatementsStore = defineStore('statements', () => {
     selectedEntryId.value = entryId;
   }
 
-  function togglePrivacyMode(): void {
-    privacyMode.value = !privacyMode.value;
-  }
-
   async function setPersistLocally(enabled: boolean): Promise<void> {
     if (enabled) {
       if (files.value.length > 0) {
@@ -339,7 +346,23 @@ export const useStatementsStore = defineStore('statements', () => {
     const stored = await activeStorage.list();
     if (stored.length === 0) return;
 
-    await ingestBuffers(stored, { persist: false, selectFirstNew: true });
+    await ingestBuffers(stored, { persist: false, selectFirstNew: true, importTags: false });
+  }
+
+  function buildActiveTaggedXml(): { fileName: string; xml: string } | null {
+    const file = activeFile.value;
+    if (!file) return null;
+    const tagsStore = useTagsStore();
+    const xml = buildTaggedCamt053Xml({
+      originalBuffer: file.buffer,
+      document: file.document,
+      tags: tagsStore.tagList.map((t) => ({ id: t.id, name: t.name, color: t.color })),
+      assignmentsByFingerprint: tagsStore.assignments,
+    });
+    return {
+      fileName: buildTaggedExportFileName(file.fileName),
+      xml,
+    };
   }
 
   async function removeFile(fileId: string): Promise<void> {
@@ -381,7 +404,6 @@ export const useStatementsStore = defineStore('statements', () => {
     activeStatementId,
     selectedEntryId,
     activeYear,
-    privacyMode,
     persistLocally,
     isParsing,
     parseErrors,
@@ -398,9 +420,9 @@ export const useStatementsStore = defineStore('statements', () => {
     selectStatement,
     selectYear,
     selectEntry,
-    togglePrivacyMode,
     setPersistLocally,
     restoreFromIndexedDb,
+    buildActiveTaggedXml,
     removeFile,
     clearSession,
     dismissErrors,

@@ -2,8 +2,7 @@
 import {
   ChevronDown,
   Database,
-  Eye,
-  EyeOff,
+  Download,
   Moon,
   Plus,
   ShieldCheck,
@@ -25,7 +24,6 @@ const props = defineProps<{
   activeStatementId: string | null;
   hasLoadedFiles: boolean;
   isParsing: boolean;
-  privacyMode: boolean;
   persistLocally: boolean;
   storageAvailable: boolean;
   isDark: boolean;
@@ -35,9 +33,9 @@ const emit = defineEmits<{
   filesSelected: [files: File[]];
   selectStatement: [fileId: string, statementId: string];
   removeFile: [fileId: string];
-  togglePrivacy: [];
   togglePersist: [];
   toggleTheme: [];
+  exportXml: [];
   clearSession: [];
 }>();
 
@@ -54,17 +52,16 @@ const activeOption = computed(() =>
 );
 
 function statementAccountLabel(opt: StatementOption): string {
-  if (props.privacyMode) return 'Redacted Account';
   return opt.statement.account.name ?? opt.statement.account.ownerName ?? opt.statement.statementId;
 }
 
 function statementAccountIdShort(opt: StatementOption): string {
   const iban = opt.statement.account.iban;
   if (iban) {
-    return props.privacyMode ? `${iban.slice(0, 4)}···••••` : formatIbanShort(iban);
+    return formatIbanShort(iban);
   }
   if (opt.statement.account.otherId) {
-    return props.privacyMode ? '••••' : opt.statement.account.otherId;
+    return opt.statement.account.otherId;
   }
   return '';
 }
@@ -218,20 +215,6 @@ function chooseStatement(opt: StatementOption): void {
       </UiBadge>
 
       <UiToggle
-        v-if="hasLoadedFiles"
-        :pressed="privacyMode"
-        label="Redact"
-        :value-text="privacyMode ? 'On' : 'Off'"
-        tone="warning"
-        @toggle="emit('togglePrivacy')"
-      >
-        <template #icon>
-          <EyeOff v-if="privacyMode" class="size-3.5" :stroke-width="1.75" aria-hidden="true" />
-          <Eye v-else class="size-3.5" :stroke-width="1.75" aria-hidden="true" />
-        </template>
-      </UiToggle>
-
-      <UiToggle
         :pressed="persistLocally"
         :disabled="!storageAvailable"
         label="Save Local"
@@ -259,6 +242,17 @@ function chooseStatement(opt: StatementOption): void {
       <UiButton variant="primary" size="sm" :disabled="isParsing" @click="triggerFilePicker">
         <Plus class="size-3.5" :stroke-width="2" aria-hidden="true" />
         <span>Load XML</span>
+      </UiButton>
+
+      <UiButton
+        v-if="hasLoadedFiles"
+        variant="secondary"
+        size="sm"
+        title="Export active CAMT.053 XML file with embedded tags"
+        @click="emit('exportXml')"
+      >
+        <Download class="size-3.5" :stroke-width="1.75" aria-hidden="true" />
+        <span>Export XML</span>
       </UiButton>
 
       <UiButton

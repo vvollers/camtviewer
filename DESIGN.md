@@ -47,7 +47,7 @@ All UI components consume semantic tokens defined in `src/assets/main.css` (`@th
 
 ## 3. Spatial Layout & Elevation
 
-- **Top Utility Bar (`48px`):** Brand mark, compact File/`<Stmt>` selector dropdown, `Local-only · Memory` (or `IndexedDB`) indicator, Privacy Redact toggle, Save Local toggle, Light/Dark toggle, primary `+ Load XML` button, and `Clear` button.
+- **Top Utility Bar (`48px`):** Brand mark, compact File/`<Stmt>` selector dropdown, `Local-only · Memory` (or `IndexedDB`) indicator, Save Local toggle, Light/Dark toggle, primary `+ Load XML` button, and `Clear` button.
 - **Account & Reconciliation Ribbon:** Account name, copyable 4-char grouped IBAN, BIC, detected schema version on left; inline vertical-hairline-separated Opening (`OPBD`/`PRCD`), Credits, Debits, Closing (`CLBD`), and `Reconciled` / `Mismatch Δ` badge (`CLAV` sub-line when present) on right. Never wrap these metrics in nested card grids.
 - **Main Split Workspace:**
   - **AG Grid Enterprise Ledger (`flex-1`):** Toolbar (`/` Quick Filter, preset filter pills, Group By, Charts menu, Export Excel/CSV) -> `40px`–`44px` grid rows with Master/Detail batch expansion -> slim right AG Grid Side Bar rail (`Columns` / `Filters`) -> bottom Status Bar (row counts + exact-decimal range sum).

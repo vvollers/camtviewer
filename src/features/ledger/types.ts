@@ -1,4 +1,5 @@
 import type { CamtEntry, MoneyAmount } from '@/domain/camt053';
+import type { TagDefinition } from '@/utils/tagStorage';
 
 export interface BatchChildRow {
   readonly id: string;
@@ -12,6 +13,7 @@ export interface BatchChildRow {
 
 export interface LedgerRow {
   readonly id: string;
+  readonly fingerprint: string;
   readonly entry: CamtEntry;
   readonly bookingDate: string;
   readonly bookingDateObj: Date | null;
@@ -48,17 +50,19 @@ export interface LedgerRow {
 }
 
 export interface LedgerGridContext {
-  privacyMode: boolean;
   currency: string;
   bookedCount: number;
   pendingCount: number;
   totalCount: number;
+  getEntryTags: (fingerprint: string) => readonly TagDefinition[];
+  getEntryTagNames: (fingerprint: string) => string[];
+  openRowTagEditor: (entryId: string, fingerprint: string) => void;
 }
 
 export type QuickFilterPill = 'all' | 'credits' | 'debits' | 'batches' | 'reversals' | 'pending';
 
 export type GroupPresetId =
-  'flat' | 'month' | 'year-month' | 'counterparty' | 'category' | 'direction';
+  'flat' | 'month' | 'year-month' | 'counterparty' | 'category' | 'tags' | 'direction';
 
 export type ChartPresetId =
   'monthly-cashflow' | 'daily-net' | 'category-breakdown' | 'top-counterparties';

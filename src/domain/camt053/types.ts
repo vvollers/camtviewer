@@ -120,6 +120,8 @@ export interface CamtBatchInfo {
 
 export interface CamtEntry {
   readonly id: string;
+  /** Deterministic, zero-PII hash stable across reloads & re-uploads (for tagging). */
+  readonly fingerprint: string;
   readonly index: number;
   readonly entryRef?: string;
   readonly acctSvcrRef?: string;
@@ -192,6 +194,25 @@ export interface CamtStatement {
   readonly years: readonly string[];
 }
 
+export interface EmbeddedTagDef {
+  readonly id: string;
+  readonly name: string;
+  readonly color?: string;
+}
+
+export interface EmbeddedTagAssignment {
+  readonly fingerprint: string;
+  readonly stmtIndex?: number;
+  readonly ntryIndex?: number;
+  readonly tagIds: readonly string[];
+}
+
+export interface EmbeddedTagBundle {
+  readonly version: 1;
+  readonly tags: readonly EmbeddedTagDef[];
+  readonly assignments: readonly EmbeddedTagAssignment[];
+}
+
 export interface CamtDocument {
   readonly fileName: string;
   readonly schemaVersion: string;
@@ -200,4 +221,5 @@ export interface CamtDocument {
   readonly groupHeader: CamtGroupHeader;
   readonly statements: readonly CamtStatement[];
   readonly warnings: readonly ParseWarning[];
+  readonly embeddedTags?: EmbeddedTagBundle;
 }
